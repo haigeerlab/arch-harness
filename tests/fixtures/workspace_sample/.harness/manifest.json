@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "workspace",
+  "blueprint": "slgh",
+  "languages": ["py"],
+  "unitRoots": ["packages/*", "apps/*"],
+  "protectedPaths": ["CONSTRAINTS.md"],
+  "units": [
+    {
+      "path": "packages/core",
+      "capabilities": ["pure-py"],
+      "ruleKey": "core"
+    },
+    {
+      "path": "apps/cli",
+      "capabilities": ["py-cli"],
+      "ruleKey": "cli"
+    }
+  ],
+  "gates": {
+    "smoke": {
+      "status": "deferred",
+      "enableAtModule": "cli"
+    }
+  },
+  "exemptions": []
+}

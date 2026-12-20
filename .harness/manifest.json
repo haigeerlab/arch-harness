@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "single",
+  "blueprint": "contract-core",
+  "languages": ["py"],
+  "unitRoots": ["."],
+  "protectedPaths": ["CONSTRAINTS.md"],
+  "units": [
+    {
+      "path": ".",
+      "capabilities": ["python-cli"],
+      "ruleKey": "arch-harness"
+    }
+  ],
+  "gates": {
+    "test": {
+      "status": "enabled",
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", ".", "-v"]
+    },
+    "lint": {
+      "status": "enabled",
+      "command": ["ruff", "check", "src", "tests"]
+    }
+  },
+  "exemptions": []
+}

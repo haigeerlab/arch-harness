@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "single",
+  "blueprint": "slgh",
+  "languages": ["php"],
+  "unitRoots": ["."],
+  "protectedPaths": ["CONSTRAINTS.md"],
+  "units": [
+    {
+      "path": ".",
+      "capabilities": ["php-cli"],
+      "ruleKey": "php-sample"
+    }
+  ],
+  "gates": {
+    "unit": {
+      "status": "deferred",
+      "enableAtModule": "core"
+    }
+  },
+  "exemptions": []
+}
