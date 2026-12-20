@@ -1,0 +1,27 @@
+# CHANGELOG
+
+本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
+
+## [0.1.0] - 2026-12-20
+
+首个公开可用版本，完成 M1 → M2 → M3a → M4 全链路闭环：
+
+### 新增
+
+- **M1 主板内核（零三方运行依赖，`Python >= 3.10` 纯标准库）**：
+  - 实现 `doctor`、`floor`、`structure`、`gate` 四个核心子命令与共享前置协议预检（Schema 非法统一返退出码 `2`）。
+  - 遵循 SLGH 单向三层边界：`core/` 绝对 0 I/O 纯判定核、`adapters/` 薄 I/O 适配壳（防 symlink 逃逸、`git diff` 边界解析与子进程 `killpg` 整组清理）、`cli/` 薄入口壳。
+  - 统一 4 态 JSON 报告（`PASS` / `FAIL` / `SKIPPED` / `PROTOCOL_ERROR`）、结构化 `fixHint` + `action` 自愈动作与 `0/1/2/77` 退出码契约。
+  - 覆盖字段级 `.harness/manifest.json` 权限拦截、6 语言压制注释、密钥脱敏、文档预算/断链、新单元/幽灵单元/死豁免反检（含目标缺失独立诊断与未知规则 Fail-Closed）及纯 PHP 非 JS/TS 语言夹具。
+- **M2 `ext-js-ts` 第 3 层生态扩展**（#1，零改主板）：
+  - 提供 `single` 与 `workspace` 单元级能力混搭模板（7 类能力标签）。
+  - 实现零依赖 ESLint 9 Flat Config 生成器、语义级 JS/TS 防偷懒检测、覆盖率高水位棘轮与 JS/TS 幽灵配置反检。
+- **M3a 轻量 CLI 工作流**（#2）：
+  - 新增 `init`、`check`、`evolve` 三个子命令。
+  - `init` 支持 `--dry-run` 一致预检、遇已有文件拒绝覆盖，并以 `dir_fd + O_NOFOLLOW + O_CREAT | O_EXCL` 内核级锚定仓根目录安全独占写盘。
+  - `check` 按 `PROTOCOL_ERROR (2) > FAIL (1) > PASS (0)` 聚合 `doctor → structure → floor → gate` 四步证据报告。
+  - `evolve` 严格只读输出 `required` / `advisory` 演进提案（绝不自动改盘）。
+  - 已在真实非 JS/TS 仓库隔离副本完成零改主板全链路实测回放（全部 `PASS`）。
+- **M4 开源门面与自动化验收**（#3）：
+  - 新增 [docs/QUICKSTART.md](./docs/QUICKSTART.md)（10 分钟接入指南与按事件拆分的 CI 安全示例）、[docs/EXTENSION-GUIDE.md](./docs/EXTENSION-GUIDE.md)（第 3 层扩展编写指南）、[CONTRIBUTING.md](./CONTRIBUTING.md)，并升级 [README.md](./README.md)。
+  - 新增新仓 `< 10` 分钟接入端到端测试与必检公开文档零断链回归测试。
