@@ -98,6 +98,36 @@ class FloorRulesTests(unittest.TestCase):
         self.assertEqual(findings[0].tier, "A")
         self.assertEqual(findings[0].action, "STOP_AND_ASK_HUMAN")
 
+    def test_new_protected_path_allowed_but_secrets_still_blocked(self) -> None:
+        manifest = _make_manifest()
+        clean_diff = DiffData(
+            touched_paths=("CONSTRAINTS.md",),
+            added_lines=(AddedLine("CONSTRAINTS.md", 1, "# CONSTRAINTS\n"),),
+            created_paths=("CONSTRAINTS.md",),
+        )
+        self.assertEqual(evaluate_floor(manifest, clean_diff), [])
+
+        fake_aws = "AKIA" + "1234567890ABCDEF"
+        secret_diff = DiffData(
+            touched_paths=("CONSTRAINTS.md",),
+            added_lines=(AddedLine("CONSTRAINTS.md", 2, f'AWS_KEY = "{fake_aws}"'),),
+            created_paths=("CONSTRAINTS.md",),
+        )
+        findings = evaluate_floor(manifest, secret_diff)
+        self.assertEqual([f.code for f in findings], ["FLR_SECRET_SUSPECT"])
+        self.assertNotIn(fake_aws, findings[0].message)
+
+    def test_protected_path_rename_or_delete_not_treated_as_created(self) -> None:
+        manifest = _make_manifest()
+        rename_diff = DiffData(
+            touched_paths=("notes.md", "CONSTRAINTS.md"),
+            added_lines=(),
+            created_paths=(),
+        )
+        findings = evaluate_floor(manifest, rename_diff)
+        self.assertEqual([f.code for f in findings], ["FLR_PROTECTED_PATH_TOUCHED"])
+        self.assertEqual(findings[0].action, "STOP_AND_ASK_HUMAN")
+
     def test_manifest_field_level_tier_b_allowed(self) -> None:
         base = _base_manifest_dict()
         curr = copy.deepcopy(base)

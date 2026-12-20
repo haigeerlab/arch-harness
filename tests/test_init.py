@@ -293,6 +293,95 @@ class InitTests(unittest.TestCase):
             self.assertEqual(bad_roots.returncode, 2)
             self.assertEqual(json.loads(bad_roots.stdout)["status"], "PROTOCOL_ERROR")
 
+    def test_single_init_derives_rule_key_from_project_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. package.json plain name overrides directory name "round-1"
+            r1 = Path(tmp) / "round-1"
+            r1.mkdir()
+            (r1 / "package.json").write_text('{"name": "Dev_Toolbox"}\n', encoding="utf-8")
+            _git_init(r1)
+            p1 = _run_cli("init", "--repo", str(r1), "--languages", "ts", "--json")
+            self.assertEqual(p1.returncode, 0, msg=p1.stdout + p1.stderr)
+            m1 = json.loads((r1 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m1["units"][0]["ruleKey"], "dev-toolbox")
+
+            # 2. Scoped package.json strips @scope/
+            r2 = Path(tmp) / "round-2"
+            r2.mkdir()
+            (r2 / "package.json").write_text('{"name": "@acme/web-portal"}\n', encoding="utf-8")
+            _git_init(r2)
+            p2 = _run_cli("init", "--repo", str(r2), "--languages", "ts", "--json")
+            self.assertEqual(p2.returncode, 0, msg=p2.stdout + p2.stderr)
+            m2 = json.loads((r2 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m2["units"][0]["ruleKey"], "web-portal")
+
+            # 3. pyproject.toml reads only [project] section
+            r3 = Path(tmp) / "round-3"
+            r3.mkdir()
+            (r3 / "pyproject.toml").write_text(
+                '[tool.other]\nname = "wrong-name"\n\n[project]\nname = "my_service"\n\n[project.urls]\nname = "ignored"\n',
+                encoding="utf-8",
+            )
+            _git_init(r3)
+            p3 = _run_cli("init", "--repo", str(r3), "--languages", "py", "--json")
+            self.assertEqual(p3.returncode, 0, msg=p3.stdout + p3.stderr)
+            m3 = json.loads((r3 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m3["units"][0]["ruleKey"], "my-service")
+
+            # 4. Explicit --rule-key wins over package.json
+            r4 = Path(tmp) / "round-4"
+            r4.mkdir()
+            (r4 / "package.json").write_text('{"name": "from-pkg"}\n', encoding="utf-8")
+            _git_init(r4)
+            p4 = _run_cli("init", "--repo", str(r4), "--languages", "ts", "--rule-key", "custom-key", "--json")
+            self.assertEqual(p4.returncode, 0, msg=p4.stdout + p4.stderr)
+            m4 = json.loads((r4 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m4["units"][0]["ruleKey"], "custom-key")
+
+            # 5. Broken JSON and escaping symlink fall back silently to directory name
+            outside = Path(tmp) / "outside-pkg.json"
+            outside.write_text('{"name": "secret-escape"}\n', encoding="utf-8")
+            r5 = Path(tmp) / "fallback-dir"
+            r5.mkdir()
+            (r5 / "package.json").symlink_to(outside)
+            _git_init(r5)
+            p5 = _run_cli("init", "--repo", str(r5), "--languages", "ts", "--json")
+            self.assertEqual(p5.returncode, 0, msg=p5.stdout + p5.stderr)
+            m5 = json.loads((r5 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m5["units"][0]["ruleKey"], "fallback-dir")
+
+            r6 = Path(tmp) / "broken-json-dir"
+            r6.mkdir()
+            (r6 / "package.json").write_text("{broken", encoding="utf-8")
+            _git_init(r6)
+            p6 = _run_cli("init", "--repo", str(r6), "--languages", "ts", "--json")
+            self.assertEqual(p6.returncode, 0, msg=p6.stdout + p6.stderr)
+            m6 = json.loads((r6 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m6["units"][0]["ruleKey"], "broken-json-dir")
+
+    def test_floor_passes_on_initial_bootstrap_constraints_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "bootstrap-repo"
+            repo.mkdir()
+            (repo / "README.md").write_text("# Bootstrap\n", encoding="utf-8")
+            _git_init(repo)
+            _git_commit_all(repo, "initial")
+
+            created = _run_cli("init", "--repo", str(repo), "--languages", "py", "--with-docs", "--json")
+            self.assertEqual(created.returncode, 0, msg=created.stdout + created.stderr)
+            subprocess.run(["git", "-C", str(repo), "add", ".harness/manifest.json", "AGENTS.md", "CONSTRAINTS.md"], check=True, capture_output=True)
+            floor_create = _run_cli("floor", "--repo", str(repo), "--json")
+            self.assertEqual(floor_create.returncode, 0, msg=floor_create.stdout + floor_create.stderr)
+            self.assertEqual(json.loads(floor_create.stdout)["status"], "PASS")
+
+            _git_commit_all(repo, "add harness")
+            (repo / "CONSTRAINTS.md").write_text("# Tampered\n", encoding="utf-8")
+            floor_tamper = _run_cli("floor", "--repo", str(repo), "--json")
+            self.assertEqual(floor_tamper.returncode, 1, msg=floor_tamper.stdout + floor_tamper.stderr)
+            payload = json.loads(floor_tamper.stdout)
+            self.assertEqual(payload["findings"][0]["code"], "FLR_PROTECTED_PATH_TOUCHED")
+            self.assertEqual(payload["findings"][0]["action"], "STOP_AND_ASK_HUMAN")
+
 
 if __name__ == "__main__":
     unittest.main()
