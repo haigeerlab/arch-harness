@@ -183,7 +183,8 @@ export function extractEslintConcreteUnits(eslintText, rootPrefixes) {
   const prefixes = rootPrefixes.length > 0 ? rootPrefixes : ['packages', 'apps'];
   const prefixSet = new Set(prefixes.map((p) => p.replace(/\/+$/, '')));
 
-  const filesBlockRe = /\bfiles\s*:\s*\[([^\]]*)\]/g;
+  // Match both unquoted `files: [...]` and JSON.stringify `"files": [...]`.
+  const filesBlockRe = /(?:["']files["']|\bfiles)\s*:\s*\[([^\]]*)\]/g;
   let blockMatch;
   while ((blockMatch = filesBlockRe.exec(stripped)) !== null) {
     const body = blockMatch[1];
@@ -217,17 +218,26 @@ export function extractEslintConcreteUnits(eslintText, rootPrefixes) {
 }
 
 export function parseLcov(lcovText, repoRoot) {
+  if (typeof lcovText !== 'string' || lcovText.trim() === '') {
+    return { map: null, error: 'LCOV report is empty' };
+  }
   const map = new Map();
   let currentFile = null;
+  let sawRecord = false;
   const normalizedRoot = repoRoot ? repoRoot.replaceAll('\\', '/').replace(/\/+$/, '') : '';
   for (const rawLine of lcovText.split('\n')) {
     const line = rawLine.trim();
+    if (!line) continue;
     if (line.startsWith('SF:')) {
       let rel = line.slice(3).trim().replaceAll('\\', '/');
+      if (!rel) {
+        return { map: null, error: 'LCOV SF entry is empty' };
+      }
       if (normalizedRoot && rel.startsWith(`${normalizedRoot}/`)) {
         rel = rel.slice(normalizedRoot.length + 1);
       }
       currentFile = rel;
+      sawRecord = true;
       if (!map.has(currentFile)) {
         map.set(currentFile, { lines: new Map(), found: 0, hit: 0 });
       }
@@ -235,37 +245,73 @@ export function parseLcov(lcovText, repoRoot) {
       const [lnStr, hitsStr] = line.slice(3).split(',');
       const ln = Number(lnStr);
       const hits = Number(hitsStr);
-      if (Number.isInteger(ln) && Number.isFinite(hits)) {
-        map.get(currentFile).lines.set(ln, hits);
+      if (!Number.isInteger(ln) || ln <= 0 || !Number.isInteger(hits) || hits < 0) {
+        return { map: null, error: `Invalid LCOV DA entry: '${line}'` };
       }
+      map.get(currentFile).lines.set(ln, hits);
     } else if (line.startsWith('LF:') && currentFile) {
       const val = Number(line.slice(3));
-      if (Number.isFinite(val)) {
-        map.get(currentFile).found = val;
+      if (!Number.isInteger(val) || val < 0) {
+        return { map: null, error: `Invalid LCOV LF value: '${line}'` };
       }
+      map.get(currentFile).found = val;
     } else if (line.startsWith('LH:') && currentFile) {
       const val = Number(line.slice(3));
-      if (Number.isFinite(val)) {
-        map.get(currentFile).hit = val;
+      if (!Number.isInteger(val) || val < 0) {
+        return { map: null, error: `Invalid LCOV LH value: '${line}'` };
       }
+      map.get(currentFile).hit = val;
+    } else if (line === 'end_of_record') {
+      if (currentFile) {
+        const entry = map.get(currentFile);
+        if (entry.hit > entry.found) {
+          return { map: null, error: `LCOV LH (${entry.hit}) exceeds LF (${entry.found}) for '${currentFile}'` };
+        }
+      }
+      currentFile = null;
     }
   }
-  return map;
+  if (!sawRecord) {
+    return { map: null, error: 'LCOV report contains no SF records' };
+  }
+  if (currentFile !== null) {
+    return { map: null, error: `Incomplete LCOV record for '${currentFile}' (missing end_of_record)` };
+  }
+  for (const [file, entry] of map.entries()) {
+    if (entry.hit > entry.found) {
+      return { map: null, error: `LCOV LH (${entry.hit}) exceeds LF (${entry.found}) for '${file}'` };
+    }
+  }
+  return { map, error: null };
 }
 
 export function parseCoverageSummary(summaryObj) {
   if (!summaryObj || typeof summaryObj !== 'object' || !summaryObj.total) {
-    return null;
+    return { data: null, error: 'Missing total.lines metrics in coverage summary' };
   }
   const lines = summaryObj.total.lines;
-  if (!lines || typeof lines.total !== 'number' || typeof lines.covered !== 'number') {
-    return null;
+  if (
+    !lines ||
+    typeof lines.total !== 'number' ||
+    typeof lines.covered !== 'number' ||
+    !Number.isFinite(lines.total) ||
+    !Number.isFinite(lines.covered) ||
+    lines.total < 0 ||
+    lines.covered < 0 ||
+    lines.covered > lines.total
+  ) {
+    return { data: null, error: 'Invalid total.lines counts (must satisfy 0 <= covered <= total)' };
   }
-  const overallPct = lines.total > 0 ? (lines.covered / lines.total) * 100 : 100;
+  if (lines.total === 0) {
+    return { data: null, error: 'coverage-summary total.lines.total is 0' };
+  }
   return {
-    totalFound: lines.total,
-    totalHit: lines.covered,
-    overallPct
+    data: {
+      totalFound: lines.total,
+      totalHit: lines.covered,
+      overallPct: (lines.covered / lines.total) * 100
+    },
+    error: null
   };
 }
 
@@ -410,6 +456,16 @@ function mergeCapabilitySpecs(unitCaps, registryCaps) {
   };
 }
 
+export function countJsAssertionsInLine(line) {
+  const cleaned = stripJsComments(line);
+  const re = /\b(?:expect|assert)\s*\(|\bassert\.[A-Za-z_][A-Za-z0-9_]*\s*\(/g;
+  let count = 0;
+  while (re.exec(cleaned) !== null) {
+    count += 1;
+  }
+  return count;
+}
+
 /**
  * Generate a deterministic ESLint 9 Flat Config string from manifest.json and capabilities.json.
  */
@@ -470,6 +526,12 @@ export function buildEslintFlatConfig(manifest, registry, options = {}) {
           message: `Global '${name}' is forbidden for capability set [${unit.capabilities.join(', ')}]`
         }))
       ];
+    }
+    if (merged.jsxA11y) {
+      rules['jsx-a11y/alt-text'] = 'error';
+      rules['jsx-a11y/anchor-is-valid'] = 'error';
+      rules['jsx-a11y/click-events-have-key-events'] = 'error';
+      rules['jsx-a11y/no-static-element-interactions'] = 'error';
     }
 
     blocks.push({

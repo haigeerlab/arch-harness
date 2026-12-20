@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { safeResolveWithin } from '../lib/common.mjs';
 import {
   buildEslintFlatConfig,
+  countJsAssertionsInLine,
   extractEslintConcreteUnits,
+  parseCoverageSummary,
   parseLcov,
   parsePnpmWorkspacePackages,
   stripJsonCommentsAndTrailingCommas
@@ -56,13 +58,13 @@ test('JSONC parser preserves URLs while stripping comments and trailing commas',
   assert.deepEqual(parsed.references, [{ path: './packages/core' }]);
 });
 
-test('pnpm workspace and ESLint concrete unit parsers handle wildcards safely', () => {
+test('pnpm workspace and ESLint concrete unit parsers handle wildcards and JSON-quoted files', () => {
   const yaml = `packages:\n  - "packages/*"\n  - 'apps/*'\n  - "!**/dist"\n`;
   assert.deepEqual(parsePnpmWorkspacePackages(yaml), ['packages/*', 'apps/*']);
   const eslintSrc = `export default [
     // { files: ['packages/ghost-in-comment/src/**/*.ts'] },
     { files: ['packages/*/src/**/*.ts'] },
-    { files: ['packages/core/src/**/*.ts', 'apps/web/src/**/*.tsx'] }
+    { "files": ["packages/core/src/**/*.ts", "apps/web/src/**/*.tsx"] }
   ];`;
   const units = extractEslintConcreteUnits(eslintSrc, ['packages', 'apps']);
   assert.deepEqual(
@@ -71,11 +73,23 @@ test('pnpm workspace and ESLint concrete unit parsers handle wildcards safely', 
   );
 });
 
-test('LCOV parser normalizes absolute repo-prefixed SF paths', () => {
+test('LCOV and coverage-summary parsers validate integrity strictly', () => {
   const lcov = 'SF:/repo/src/a.ts\nDA:1,2\nDA:2,0\nLF:2\nLH:1\nend_of_record\n';
-  const map = parseLcov(lcov, '/repo');
-  assert.equal(map.get('src/a.ts').found, 2);
-  assert.equal(map.get('src/a.ts').hit, 1);
+  const parsed = parseLcov(lcov, '/repo');
+  assert.equal(parsed.error, null);
+  assert.equal(parsed.map.get('src/a.ts').found, 2);
+  assert.equal(parsed.map.get('src/a.ts').hit, 1);
+
+  assert.ok(parseLcov('', '/repo').error);
+  assert.ok(parseLcov('SF:a.ts\nLF:2\nLH:1\n', '/repo').error);
+  assert.ok(parseLcov('SF:a.ts\nLF:2\nLH:3\nend_of_record\n', '/repo').error);
+  assert.ok(parseCoverageSummary({ total: { lines: { total: 10, covered: 12 } } }).error);
+  assert.ok(parseCoverageSummary({ total: { lines: { total: 0, covered: 0 } } }).error);
+});
+
+test('countJsAssertionsInLine counts multiple calls and ignores comments', () => {
+  assert.equal(countJsAssertionsInLine('expect(a).toBe(1); expect(b).toBe(2); // expect(c)'), 2);
+  assert.equal(countJsAssertionsInLine('// assert.equal(1, 1)'), 0);
 });
 
 test('buildEslintFlatConfig supports single and mixed workspace capabilities', () => {
@@ -101,7 +115,26 @@ test('buildEslintFlatConfig supports single and mixed workspace capabilities', (
   assert.ok(wsRes.code.includes('packages/core/src/**'));
   assert.ok(wsRes.code.includes('apps/web/src/**'));
   assert.ok(wsRes.code.includes('@acme/*/src'));
-  assert.ok(wsRes.code.includes('jsxA11y=true'));
+  assert.ok(wsRes.code.includes('"jsx-a11y/alt-text": "error"'));
+});
+
+test('generated ESLint config is directly checked by check-js-ghost-config', () => {
+  const dir = makeTempDir();
+  try {
+    fs.cpSync(path.join(EXAMPLES_DIR, 'workspace-mix'), dir, { recursive: true });
+    const gen = runTool('generate-eslint-rules.mjs', ['--repo', dir, '--out', 'eslint.config.mjs', '--json']);
+    assert.equal(gen.status, 0, gen.stdout);
+    const okRes = runTool('check-js-ghost-config.mjs', ['--repo', dir, '--json']);
+    assert.equal(okRes.status, 0, okRes.stdout);
+
+    fs.rmSync(path.join(dir, 'packages/ui'), { recursive: true, force: true });
+    const failRes = runTool('check-js-ghost-config.mjs', ['--repo', dir, '--json']);
+    assert.equal(failRes.status, 1, failRes.stdout);
+    const codes = new Set(JSON.parse(failRes.stdout).findings.map((f) => f.code));
+    assert.ok(codes.has('JS_GHOST_ESLINT_UNIT'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('generate-eslint-rules writes config and detects drift with --check', () => {
@@ -157,6 +190,23 @@ test('check-js-floor detects dropped assertions, skip/only, multiline empty catc
     assert.ok(codes.has('JS_TEST_SKIP_OR_ONLY'));
     assert.ok(codes.has('JS_ASSERTION_DROPPED'));
 
+    // Deleting body inside an existing catch block creates an empty catch.
+    fs.writeFileSync(
+      path.join(dir, 'src/index.ts'),
+      'export function run() {\n  try {\n    work();\n  } catch (err) {\n    log(err);\n  }\n}\n',
+      'utf8'
+    );
+    git(dir, ['add', 'src/index.ts']);
+    git(dir, ['commit', '-m', 'add catch handler']);
+    fs.writeFileSync(
+      path.join(dir, 'src/index.ts'),
+      'export function run() {\n  try {\n    work();\n  } catch (err) {\n  }\n}\n',
+      'utf8'
+    );
+    const delCatchRes = runTool('check-js-floor.mjs', ['--repo', dir, '--json']);
+    assert.equal(delCatchRes.status, 1, delCatchRes.stdout);
+    assert.ok(new Set(JSON.parse(delCatchRes.stdout).findings.map((f) => f.code)).has('JS_EMPTY_CATCH'));
+
     // Full test file deletion also triggers JS_ASSERTION_DROPPED.
     git(dir, ['checkout', '--', '.']);
     fs.rmSync(path.join(dir, 'tests/index.test.ts'));
@@ -174,20 +224,51 @@ test('check-coverage-ratchet handles lcov, summary, ratchet drop, deferred 77, a
     fs.cpSync(path.join(EXAMPLES_DIR, 'single-cli'), dir, { recursive: true });
     initGitRepo(dir);
 
+    const baselinePath = path.join(dir, '.coverage-baseline.json');
+    const beforeBaseline = fs.readFileSync(baselinePath, 'utf8');
     const okRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
     assert.equal(okRes.status, 0, okRes.stdout);
+    assert.equal(fs.readFileSync(baselinePath, 'utf8'), beforeBaseline);
 
-    // Lower overall coverage below baseline high-water mark.
+    // Explicit --update-baseline raises high-water mark when coverage improves.
+    const upRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--update-baseline', '--json']);
+    assert.equal(upRes.status, 0, upRes.stdout);
+    assert.equal(JSON.parse(fs.readFileSync(baselinePath, 'utf8')).highWaterMarkPct, 100);
+
+    // Invalid git --base fails closed with exit 2.
+    const badBaseRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--base', 'no-such-ref', '--json']);
+    assert.equal(badBaseRes.status, 2, badBaseRes.stdout);
+    assert.equal(JSON.parse(badBaseRes.stdout).status, 'PROTOCOL_ERROR');
+
+    // Escaping --lcov path fails closed with exit 2 even when --deferred is set.
+    const escLcovRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--lcov', '../outside.info', '--deferred', '--json']);
+    assert.equal(escLcovRes.status, 2, escLcovRes.stdout);
+    assert.equal(JSON.parse(escLcovRes.stdout).status, 'PROTOCOL_ERROR');
+
+    // New executable line missing from LCOV in an already-tracked file reduces changed-line coverage.
+    fs.writeFileSync(
+      path.join(dir, 'src/index.ts'),
+      'export function greet(name: string): string {\n  const msg = `hello ${name}`;\n  const tag = "!";\n  const out = `${msg}${tag}`;\n  return out;\n}\n',
+      'utf8'
+    );
+    const missLineRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
+    assert.equal(missLineRes.status, 1, missLineRes.stdout);
+    assert.ok(new Set(JSON.parse(missLineRes.stdout).findings.map((f) => f.code)).has('JS_COV_CHANGED_BELOW_MIN'));
+    git(dir, ['checkout', '--', 'src/index.ts']);
+
+    // Lower overall coverage below baseline high-water mark without modifying baseline.
+    const hwmBeforeDrop = fs.readFileSync(baselinePath, 'utf8');
     fs.writeFileSync(path.join(dir, 'coverage/lcov.info'), 'SF:src/index.ts\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n', 'utf8');
-    const dropRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
+    const dropRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--update-baseline', '--json']);
     assert.equal(dropRes.status, 1, dropRes.stdout);
     assert.equal(JSON.parse(dropRes.stdout).findings[0].code, 'JS_COV_RATCHET_DROPPED');
+    assert.equal(fs.readFileSync(baselinePath, 'utf8'), hwmBeforeDrop);
 
-    // Summary JSON fallback works when lcov is absent.
+    // Summary JSON fallback works when lcov is absent (100% satisfies raised HWM).
     fs.rmSync(path.join(dir, 'coverage/lcov.info'));
     fs.writeFileSync(
       path.join(dir, 'coverage/coverage-summary.json'),
-      JSON.stringify({ total: { lines: { total: 100, covered: 98 } } }),
+      JSON.stringify({ total: { lines: { total: 100, covered: 100 } } }),
       'utf8'
     );
     const sumRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
@@ -242,20 +323,30 @@ test('check-js-ghost-config detects ghost tsconfig refs, workspace entries, esli
     assert.ok(codes.has('JS_GHOST_ESLINT_UNIT'));
     assert.ok(codes.has('JS_UNIT_PACKAGE_MISSING'));
     assert.ok(codes.has('JS_CAPABILITY_UNKNOWN'));
+
+    // Invalid JSONC tsconfig.json returns PROTOCOL_ERROR (exit 2).
+    fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{ invalid jsonc', 'utf8');
+    const badTsRes = runTool('check-js-ghost-config.mjs', ['--repo', dir, '--json']);
+    assert.equal(badTsRes.status, 2, badTsRes.stdout);
+    assert.equal(JSON.parse(badTsRes.stdout).status, 'PROTOCOL_ERROR');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('safeResolveWithin blocks traversal and symlink escapes', () => {
+test('safeResolveWithin blocks traversal, existing symlinks, parent symlinks, and dangling symlinks', () => {
   const repo = makeTempDir('repo-');
   const outside = makeTempDir('out-');
   try {
     const secretFile = path.join(outside, 'secret.txt');
     fs.writeFileSync(secretFile, 'secret', 'utf8');
     fs.symlinkSync(secretFile, path.join(repo, 'escape.txt'));
+    fs.symlinkSync(outside, path.join(repo, 'escape-dir'));
+    fs.symlinkSync(path.join(outside, 'nonexistent.txt'), path.join(repo, 'dangling.txt'));
     assert.equal(safeResolveWithin(repo, '../outside.txt'), null);
     assert.equal(safeResolveWithin(repo, 'escape.txt'), null);
+    assert.equal(safeResolveWithin(repo, 'escape-dir/new-file.txt'), null);
+    assert.equal(safeResolveWithin(repo, 'dangling.txt'), null);
     assert.equal(safeResolveWithin(repo, '/etc/passwd'), null);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });

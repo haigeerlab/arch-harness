@@ -63,16 +63,16 @@ function main() {
         }
       }
     } catch (err) {
-      findings.push(
-        makeFinding(
-          'JS_GHOST_TSCONFIG_REF',
-          'blocking',
-          'B',
-          'tsconfig.json',
-          1,
-          `Failed to parse tsconfig.json: ${err.message}`,
-          'Fix JSONC syntax errors in tsconfig.json',
-          'PLAN_UPDATE'
+      process.exit(
+        emitReport(
+          protocolErrorReport(
+            TOOL,
+            'JS_TSCONFIG_INVALID',
+            'tsconfig.json',
+            `Failed to parse tsconfig.json: ${err.message}`,
+            'Fix JSONC syntax errors in tsconfig.json'
+          ),
+          values.json
         )
       );
     }

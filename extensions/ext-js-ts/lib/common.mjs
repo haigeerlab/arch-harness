@@ -41,15 +41,33 @@ export function safeResolveWithin(repoRoot, relPath) {
   if (initialRel.startsWith('..') || path.isAbsolute(initialRel)) {
     return null;
   }
-  if (!fs.existsSync(joined)) {
-    return joined;
+  // Walk upward to the deepest existing ancestor so dangling or parent symlinks cannot escape.
+  let probe = joined;
+  const missingTail = [];
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) {
+      return null;
+    }
+    try {
+      const lstat = fs.lstatSync(probe);
+      if (lstat.isSymbolicLink()) {
+        // Dangling symlink: reject fail-closed rather than writing through it.
+        return null;
+      }
+    } catch {
+      // Truly nonexistent component.
+    }
+    missingTail.unshift(path.basename(probe));
+    probe = parent;
   }
-  let targetReal;
+  let ancestorReal;
   try {
-    targetReal = fs.realpathSync(joined);
+    ancestorReal = fs.realpathSync(probe);
   } catch {
     return null;
   }
+  const targetReal = missingTail.length > 0 ? path.join(ancestorReal, ...missingTail) : ancestorReal;
   const realRel = path.relative(rootReal, targetReal);
   if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
     return null;

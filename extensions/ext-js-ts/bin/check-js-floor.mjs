@@ -6,17 +6,17 @@ import {
   makeFinding,
   parseCliArgs,
   protocolErrorReport,
+  readTextWithinRepo,
   resolveBaseRef,
   runGit
 } from '../lib/common.mjs';
-import { JS_CODE_FILE_RE, JS_TEST_FILE_RE, parseJsDiff } from '../lib/parsers.mjs';
+import { JS_CODE_FILE_RE, JS_TEST_FILE_RE, countJsAssertionsInLine, parseJsDiff } from '../lib/parsers.mjs';
 
 const TOOL = 'ext-js-ts/check-js-floor';
 
 const EMPTY_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const STUB_RE = /throw\s+new\s+Error\(\s*['"]Not implemented['"]\s*\)/i;
 const SKIP_ONLY_RE = /\b(?:it|describe|test)\.(?:skip|only)\s*\(|\b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(/;
-const ASSERT_RE = /\b(?:expect|assert)\s*\(|\bassert\.[A-Za-z_][A-Za-z0-9_]*\s*\(/;
 const SELF_IGNORE_RE = /(?:^|\/)extensions\/ext-js-ts\/(?:bin|lib|tests)\//;
 
 function main() {
@@ -40,7 +40,7 @@ function main() {
     );
   }
 
-  const diffRes = runGit(repoRoot, ['-c', 'core.quotepath=false', 'diff', '--unified=0', '--no-color', '--find-renames', baseRef]);
+  const diffRes = runGit(repoRoot, ['-c', 'core.quotepath=false', 'diff', '--unified=3', '--no-color', '--find-renames', baseRef]);
   if (!diffRes.ok) {
     process.exit(
       emitReport(
@@ -61,11 +61,13 @@ function main() {
     return testStats.get(file);
   }
 
+  const seenEmptyCatchFiles = new Set();
   for (const hunk of hunks) {
     if (!JS_CODE_FILE_RE.test(hunk.file) || SELF_IGNORE_RE.test(hunk.file)) {
       continue;
     }
-    if (EMPTY_CATCH_RE.test(hunk.text)) {
+    if (EMPTY_CATCH_RE.test(hunk.text) && !seenEmptyCatchFiles.has(hunk.file)) {
+      seenEmptyCatchFiles.add(hunk.file);
       findings.push(
         makeFinding(
           'JS_EMPTY_CATCH',
@@ -74,6 +76,31 @@ function main() {
           hunk.file,
           hunk.startLine,
           `Empty catch block added in '${hunk.file}'`,
+          'Handle, log, or rethrow the error instead of swallowing it silently',
+          'AUTO_FIXABLE'
+        )
+      );
+    }
+  }
+
+  // Also detect empty catch blocks created by deleting statements inside an existing catch body.
+  const modifiedCodeFiles = new Set(entries.filter((e) => JS_CODE_FILE_RE.test(e.file) && !SELF_IGNORE_RE.test(e.file)).map((e) => e.file));
+  for (const file of modifiedCodeFiles) {
+    if (seenEmptyCatchFiles.has(file)) continue;
+    const afterText = readTextWithinRepo(repoRoot, file);
+    if (afterText === null) continue;
+    if (EMPTY_CATCH_RE.test(afterText)) {
+      const m = EMPTY_CATCH_RE.exec(afterText);
+      const lineNo = m ? afterText.slice(0, m.index).split('\n').length : 1;
+      seenEmptyCatchFiles.add(file);
+      findings.push(
+        makeFinding(
+          'JS_EMPTY_CATCH',
+          'blocking',
+          'C',
+          file,
+          lineNo,
+          `Empty catch block present after edit in '${file}'`,
           'Handle, log, or rethrow the error instead of swallowing it silently',
           'AUTO_FIXABLE'
         )
@@ -115,13 +142,15 @@ function main() {
             )
           );
         }
-        if (ASSERT_RE.test(entry.text)) {
-          getStats(entry.file).added += 1;
+        const addedAssertions = countJsAssertionsInLine(entry.text);
+        if (addedAssertions > 0) {
+          getStats(entry.file).added += addedAssertions;
         }
       }
     } else if (entry.kind === 'removed' && JS_TEST_FILE_RE.test(entry.file)) {
-      if (ASSERT_RE.test(entry.text)) {
-        getStats(entry.file).removed += 1;
+      const removedAssertions = countJsAssertionsInLine(entry.text);
+      if (removedAssertions > 0) {
+        getStats(entry.file).removed += removedAssertions;
       }
     }
   }
