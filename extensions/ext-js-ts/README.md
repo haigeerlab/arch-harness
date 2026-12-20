@@ -24,6 +24,8 @@
 | `bin/check-js-ghost-config.mjs` | 反检 `tsconfig.json` `references`、`pnpm-workspace.yaml`/`package.json` `workspaces`、`eslint.config.*` 具体单元幽灵配置，以及单元 `package.json` / 未知能力（支持 `--standalone`） |
 
 > **ESLint Flat Config 叠加提示**：ESLint 9 Flat Config 中后匹配 block 的 `no-restricted-imports` 会整条覆盖前块。使用 `createExtJsTsConfig()` 时，项目专属的额外包禁令请通过 `no-restricted-syntax`（匹配 `ImportDeclaration`）叠加，避免覆盖生成的跨应用/分层边界规则。
+>
+> **`single` 混合目录能力建议**：当 `single` 仓同时包含 `src/core/` 与 `src/ui/` 时，单元 `.` 建议仅声明应用层标签（如 `react-spa` 或 `vue-spa`），勿将 `pure-ts` 与其混挂在 `.` 上以免全局封禁冲突；`src/core/**` 纯度由仓内 ESLint 针对 `src/core/**` 的 `files` 块约束，或拆分为 `workspace` 多单元。
 
 ## 最小双样例
 

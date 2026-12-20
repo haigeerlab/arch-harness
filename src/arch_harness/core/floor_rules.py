@@ -93,6 +93,7 @@ class AddedLine:
 class DiffData:
     touched_paths: tuple[str, ...]
     added_lines: tuple[AddedLine, ...]
+    created_paths: tuple[str, ...] = ()
 
 
 def _suffix_of(path: str) -> str:
@@ -109,79 +110,130 @@ def _strip_diff_prefix(raw: str) -> str:
 
 
 def parse_unified_diff(diff_text: str) -> DiffData:
-    """Parse `git diff --unified=0 --find-renames` handling rename, delete, and binary hunks."""
+    """Parse `git diff --unified=0 --find-renames` handling create, rename, delete, and binary hunks."""
     touched: set[str] = set()
+    created: set[str] = set()
+    non_created: set[str] = set()
     added: list[AddedLine] = []
 
     current_old: str | None = None
     current_new: str | None = None
+    in_hunk = False
+    is_new_file = False
+    is_symlink_create = False
+    is_renamed = False
     is_deleted = False
     is_binary = False
     new_line_no: int | None = None
 
+    def flush_current() -> None:
+        if current_old is None and current_new is None:
+            return
+        if is_new_file and not is_deleted and not is_renamed and not is_symlink_create and current_new is not None:
+            created.add(current_new)
+        else:
+            if current_old is not None:
+                non_created.add(current_old)
+            if current_new is not None:
+                non_created.add(current_new)
+
     for raw_line in diff_text.splitlines():
         header_match = _DIFF_HEADER_RE.match(raw_line)
         if header_match:
+            flush_current()
             current_old = header_match.group(1)
             current_new = header_match.group(2)
             touched.add(current_old)
             touched.add(current_new)
+            in_hunk = False
+            is_new_file = False
+            is_symlink_create = False
+            is_renamed = False
             is_deleted = False
             is_binary = False
             new_line_no = None
             continue
 
-        if raw_line.startswith("rename from "):
-            old_path = raw_line[len("rename from ") :].strip()
-            if old_path:
-                current_old = old_path
-                touched.add(old_path)
-            continue
+        if not in_hunk:
+            if raw_line.startswith("new file mode "):
+                mode = raw_line[len("new file mode ") :].strip()
+                if mode in ("100644", "100755"):
+                    is_new_file = True
+                else:
+                    is_new_file = False
+                    is_symlink_create = True
+                    if current_new is not None:
+                        non_created.add(current_new)
+                continue
 
-        if raw_line.startswith("rename to "):
-            new_path = raw_line[len("rename to ") :].strip()
-            if new_path:
-                current_new = new_path
-                touched.add(new_path)
-            continue
+            if raw_line.startswith("rename from ") or raw_line.startswith("copy from "):
+                is_renamed = True
+                prefix_len = len("rename from ") if raw_line.startswith("rename from ") else len("copy from ")
+                old_path = raw_line[prefix_len:].strip()
+                if old_path:
+                    current_old = old_path
+                    touched.add(old_path)
+                    non_created.add(old_path)
+                continue
 
-        if raw_line.startswith("deleted file mode "):
-            is_deleted = True
-            new_line_no = None
-            continue
+            if raw_line.startswith("rename to ") or raw_line.startswith("copy to "):
+                is_renamed = True
+                prefix_len = len("rename to ") if raw_line.startswith("rename to ") else len("copy to ")
+                new_path = raw_line[prefix_len:].strip()
+                if new_path:
+                    current_new = new_path
+                    touched.add(new_path)
+                    non_created.add(new_path)
+                continue
 
-        if raw_line.startswith("Binary files ") and raw_line.endswith(" differ"):
-            is_binary = True
-            new_line_no = None
-            continue
-
-        if raw_line == "GIT binary patch":
-            is_binary = True
-            new_line_no = None
-            continue
-
-        if raw_line.startswith("--- "):
-            target = raw_line[4:].strip()
-            if target != "/dev/null":
-                old_path = _strip_diff_prefix(target)
-                current_old = old_path
-                touched.add(old_path)
-            continue
-
-        if raw_line.startswith("+++ "):
-            target = raw_line[4:].strip()
-            if target == "/dev/null":
+            if raw_line.startswith("deleted file mode "):
                 is_deleted = True
-                current_new = None
                 new_line_no = None
-            else:
-                new_path = _strip_diff_prefix(target)
-                current_new = new_path
-                touched.add(new_path)
-            continue
+                if current_old is not None:
+                    non_created.add(current_old)
+                if current_new is not None:
+                    non_created.add(current_new)
+                continue
+
+            if raw_line.startswith("Binary files ") and raw_line.endswith(" differ"):
+                is_binary = True
+                new_line_no = None
+                continue
+
+            if raw_line == "GIT binary patch":
+                is_binary = True
+                new_line_no = None
+                continue
+
+            if raw_line.startswith("--- "):
+                target = raw_line[4:].strip()
+                if target == "/dev/null":
+                    if not is_deleted and not is_renamed and not is_symlink_create:
+                        is_new_file = True
+                else:
+                    old_path = _strip_diff_prefix(target)
+                    current_old = old_path
+                    touched.add(old_path)
+                    non_created.add(old_path)
+                continue
+
+            if raw_line.startswith("+++ "):
+                target = raw_line[4:].strip()
+                if target == "/dev/null":
+                    is_deleted = True
+                    if current_old is not None:
+                        non_created.add(current_old)
+                    current_new = None
+                    new_line_no = None
+                else:
+                    new_path = _strip_diff_prefix(target)
+                    current_new = new_path
+                    touched.add(new_path)
+                continue
 
         hunk_match = _HUNK_HEADER_RE.match(raw_line)
         if hunk_match:
+            in_hunk = True
             if not is_deleted and not is_binary and current_new is not None:
                 new_line_no = int(hunk_match.group(1))
             else:
@@ -197,7 +249,12 @@ def parse_unified_diff(diff_text: str) -> DiffData:
         elif raw_line.startswith(" "):
             new_line_no += 1
 
-    return DiffData(touched_paths=tuple(sorted(touched)), added_lines=tuple(added))
+    flush_current()
+    return DiffData(
+        touched_paths=tuple(sorted(touched)),
+        added_lines=tuple(added),
+        created_paths=tuple(sorted(created - non_created)),
+    )
 
 
 def mask_secret(value: str) -> str:
@@ -312,6 +369,7 @@ def evaluate_floor(
     """Run all M1 high-confidence text/diff floor checks."""
     findings: list[Finding] = []
     protected_set = set(manifest.protected_paths)
+    created_set = set(diff.created_paths)
     manifest_touched = False
 
     for path in diff.touched_paths:
@@ -319,6 +377,8 @@ def evaluate_floor(
             manifest_touched = True
             continue
         if path in protected_set:
+            if path in created_set:
+                continue
             findings.append(
                 make_finding(
                     "FLR_PROTECTED_PATH_TOUCHED",

@@ -59,6 +59,7 @@ class InitProbe:
     agents_exists: bool
     constraints_exists: bool
     discovered_units: tuple[str, ...]
+    detected_project_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,14 @@ def normalize_rule_key(raw: str) -> str:
     lowered = raw.strip().lower()
     slug = _NON_ALNUM_RE.sub("-", lowered).strip("-")
     return slug or "root"
+
+
+def _extract_project_slug(raw_name: str) -> str:
+    """Extract package slug (stripping optional @scope/) and normalize to kebab-case."""
+    cleaned = raw_name.strip()
+    if cleaned.startswith("@") and "/" in cleaned:
+        cleaned = cleaned.rsplit("/", 1)[-1]
+    return normalize_rule_key(cleaned)
 
 
 def parse_gate_flag(raw: str) -> tuple[tuple[str, str | list[str]] | None, str | None]:
@@ -247,11 +256,13 @@ def build_init_plan(req: InitRequest, probe: InitProbe) -> tuple[InitPlan | None
             )
         unit_roots = ["."]
         unit_paths = ["."]
-        rule_keys = [
-            req.rule_key.strip()
-            if req.rule_key is not None and req.rule_key.strip()
-            else normalize_rule_key(req.repo_name)
-        ]
+        if req.rule_key is not None and req.rule_key.strip():
+            derived_key = req.rule_key.strip()
+        elif probe.detected_project_name is not None and probe.detected_project_name.strip():
+            derived_key = _extract_project_slug(probe.detected_project_name)
+        else:
+            derived_key = normalize_rule_key(req.repo_name)
+        rule_keys = [derived_key]
     else:
         raw_roots = req.unit_roots if req.unit_roots else DEFAULT_WORKSPACE_UNIT_ROOTS
         unit_roots = []

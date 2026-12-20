@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import errno
+import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -14,6 +16,8 @@ from arch_harness.core.report import Finding, make_finding
 
 _DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 _FILE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+_TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$")
+_TOML_NAME_RE = re.compile(r"""^\s*name\s*=\s*(?P<q>["'])(?P<val>[^"']+)(?P=q)\s*(?:#.*)?$""")
 
 
 def is_safe_write_target(repo_root: Path, rel_path: str) -> tuple[Path | None, str | None]:
@@ -49,6 +53,39 @@ def is_safe_write_target(repo_root: Path, rel_path: str) -> tuple[Path | None, s
     return target_resolved, None
 
 
+def _detect_project_name(root_resolved: Path) -> str | None:
+    """Safely detect project name from package.json or pyproject.toml [project] (Python 3.10 stdlib)."""
+    pkg_target, _ = is_safe_write_target(root_resolved, "package.json")
+    if pkg_target is not None and pkg_target.is_file():
+        try:
+            data = json.loads(pkg_target.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                raw_name = data.get("name")
+                if isinstance(raw_name, str) and raw_name.strip():
+                    return raw_name.strip()
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+            pass
+
+    py_target, _ = is_safe_write_target(root_resolved, "pyproject.toml")
+    if py_target is not None and py_target.is_file():
+        try:
+            text = py_target.read_text(encoding="utf-8")
+            in_project = False
+            for line in text.splitlines():
+                stripped = line.lstrip()
+                if stripped.startswith("["):
+                    sec_match = _TOML_SECTION_RE.match(line)
+                    in_project = bool(sec_match and sec_match.group(1).strip() == "project")
+                    continue
+                if in_project:
+                    name_match = _TOML_NAME_RE.match(line)
+                    if name_match and name_match.group("val").strip():
+                        return name_match.group("val").strip()
+        except (OSError, UnicodeDecodeError, ValueError):
+            pass
+    return None
+
+
 def probe_init_workspace(repo_root: Path, repo_shape: str, unit_roots: tuple[str, ...]) -> InitProbe:
     """Inspect existing files and workspace units without modifying disk."""
     root_resolved = repo_root.resolve()
@@ -66,8 +103,11 @@ def probe_init_workspace(repo_root: Path, repo_shape: str, unit_roots: tuple[str
     )
 
     discovered: tuple[str, ...] = ()
+    detected_project_name: str | None = None
     if repo_shape == "workspace":
         discovered = discover_workspace_units(root_resolved, unit_roots)
+    elif repo_shape == "single":
+        detected_project_name = _detect_project_name(root_resolved)
 
     return InitProbe(
         manifest_exists=manifest_exists,
@@ -75,6 +115,7 @@ def probe_init_workspace(repo_root: Path, repo_shape: str, unit_roots: tuple[str
         agents_exists=agents_exists,
         constraints_exists=constraints_exists,
         discovered_units=discovered,
+        detected_project_name=detected_project_name,
     )
 
 
