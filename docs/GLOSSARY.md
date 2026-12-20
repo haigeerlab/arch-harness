@@ -92,6 +92,14 @@ M1 顶层 JSON `status` 收敛为 **4 态**：`PASS` · `FAIL` · `SKIPPED` · `
 | `GAT_UNEXPECTED_NA` | `gate` | `blocking` | `B` | `PLAN_UPDATE` | `enabled` 门禁返回 `77` |
 | `GAT_CMD_FAILED` | `gate` | `blocking` | `C` | `AUTO_FIXABLE` | 门禁命令返回非 `0`（且非合法 `77`） |
 | `GAT_CMD_TIMEOUT` | `gate` | `blocking` | `C` | `AUTO_FIXABLE` | 门禁命令超时并已清理进程组 |
+| `INIT_TARGET_EXISTS` | `init` | `blocking` | `B` | `PLAN_UPDATE` | 目标 `.harness/manifest.json` 或待创建文件已存在，拒绝覆盖 |
+| `INIT_WRITE_FAILED` | `init` | `blocking` | `A` | `STOP_AND_ASK_HUMAN` | 初始化写盘目标存在 symlink 逃逸或底层写入失败 |
+
+### 4.1 工作流子命令扩展（M3a）
+
+- `init`：最小 Schema v1 脚手架初始化（自检 `parse_manifest`，遇已有文件拒绝覆盖，支持 `--dry-run` 预览与 `--with-docs` 补缺，输出 `plannedFiles`）；
+- `check`：按 `PROTOCOL_ERROR (2) > FAIL (1) > PASS (0)` 优先级聚合 `doctor` → `structure` → `floor` → `gate`（输出 `steps`，`--skip-gates` 记录 `unverified`）；
+- `evolve`：严格只读提案（绝不自动改盘），输出 `proposals`（`required` 阻断对应 `FAIL (1)`，`advisory` 临期/预算压力预警保持 `PASS (0)`）。
 
 ---
 

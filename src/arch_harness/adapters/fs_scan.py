@@ -78,7 +78,7 @@ def read_manifest_raw(repo_root: Path) -> tuple[bool, Any, str | None]:
     return True, data, None
 
 
-def _discover_workspace_units(repo_root: Path, unit_roots: tuple[str, ...]) -> tuple[str, ...]:
+def discover_workspace_units(repo_root: Path, unit_roots: tuple[str, ...]) -> tuple[str, ...]:
     root_resolved = repo_root.resolve()
     discovered: set[str] = set()
     for unit_root in unit_roots:
@@ -127,7 +127,7 @@ def scan_structure(repo_root: Path, manifest: Manifest) -> StructureSnapshot:
     if manifest.repo_shape == "single":
         discovered_units: tuple[str, ...] = ()
     else:
-        discovered_units = _discover_workspace_units(root_resolved, manifest.unit_roots)
+        discovered_units = discover_workspace_units(root_resolved, manifest.unit_roots)
 
     existing_unit_paths: set[str] = set()
     for unit in manifest.units:
