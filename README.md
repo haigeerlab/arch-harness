@@ -50,7 +50,7 @@ arch-harness evolve --json
 
 ## 文档与扩展生态
 
-- **快速上手**：[10 分钟接入指南（QUICKSTART）](./docs/QUICKSTART.md) · [贡献指南（CONTRIBUTING）](./CONTRIBUTING.md)
+- **快速上手**：[10 分钟接入指南（QUICKSTART）](./docs/QUICKSTART.md) · [贡献指南（CONTRIBUTING）](./CONTRIBUTING.md) · [变更日志（CHANGELOG）](./CHANGELOG.md)
 - **设计基准**：[PRD v1.1](./docs/PRD.md) · [GLOSSARY v1.0](./docs/GLOSSARY.md) · [ARCHITECTURE v1.0](./docs/ARCHITECTURE.md)
 - **治理契约**：[AI 地图](./AGENTS.md) · [自治红线](./CONSTRAINTS.md)
 - **扩展生态**：[扩展槽位规范](./extensions/EXTENSION-PORT.md) · [扩展编写指南](./docs/EXTENSION-GUIDE.md) · [`ext-js-ts`](./extensions/ext-js-ts/README.md)
