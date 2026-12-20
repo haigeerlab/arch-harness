@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "single",
+  "blueprint": "contract-core",
+  "languages": ["ts"],
+  "unitRoots": ["."],
+  "protectedPaths": ["CONSTRAINTS.md"],
+  "units": [
+    {
+      "path": ".",
+      "capabilities": ["node-cli"],
+      "ruleKey": "app"
+    }
+  ],
+  "gates": {
+    "js-floor": {
+      "status": "enabled",
+      "command": ["node", "extensions/ext-js-ts/bin/check-js-floor.mjs", "--repo", "."]
+    },
+    "js-ghost-config": {
+      "status": "enabled",
+      "command": ["node", "extensions/ext-js-ts/bin/check-js-ghost-config.mjs", "--repo", "."]
+    },
+    "coverage-ratchet": {
+      "status": "enabled",
+      "command": ["node", "extensions/ext-js-ts/bin/check-coverage-ratchet.mjs", "--repo", "."]
+    }
+  },
+  "exemptions": []
+}

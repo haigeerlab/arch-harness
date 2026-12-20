@@ -23,7 +23,7 @@ AI 时代的通用软件工程护栏主板（`haigeerlab/arch-harness`）：以 
 ## 三层架构与文档
 
 - [PRD v1.1](./docs/PRD.md) · [GLOSSARY v1.0](./docs/GLOSSARY.md) · [ARCHITECTURE v1.0](./docs/ARCHITECTURE.md)
-- [AI 地图](./AGENTS.md) · [自治红线](./CONSTRAINTS.md) · [扩展槽位规范](./extensions/EXTENSION-PORT.md)
+- [AI 地图](./AGENTS.md) · [自治红线](./CONSTRAINTS.md) · [扩展槽位规范](./extensions/EXTENSION-PORT.md) · [M2 `ext-js-ts`](./extensions/ext-js-ts/README.md)
 
 ## 快速验证（自举）
 
