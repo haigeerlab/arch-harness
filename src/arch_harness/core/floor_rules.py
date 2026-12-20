@@ -251,13 +251,15 @@ def evaluate_manifest_change(base_raw: Any, current_raw: Any) -> list[Finding]:
             violations.append(f"existing gate '{gate_name}' deleted")
             continue
         curr_gate = curr_gates[gate_name]
-        if (
-            isinstance(base_gate, dict)
-            and isinstance(curr_gate, dict)
-            and base_gate.get("status") == "enabled"
-            and curr_gate.get("status") == "deferred"
-        ):
-            violations.append(f"gate '{gate_name}' downgraded from enabled to deferred")
+        if isinstance(base_gate, dict) and isinstance(curr_gate, dict):
+            if base_gate.get("status") == "enabled" and curr_gate.get("status") == "deferred":
+                violations.append(f"gate '{gate_name}' downgraded from enabled to deferred")
+            elif (
+                base_gate.get("status") == "enabled"
+                and curr_gate.get("status") == "enabled"
+                and base_gate.get("command") != curr_gate.get("command")
+            ):
+                violations.append(f"enabled gate '{gate_name}' command modified")
 
     base_ex = _index_exemptions(base_raw.get("exemptions"))
     curr_ex = _index_exemptions(current_raw.get("exemptions"))

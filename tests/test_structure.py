@@ -157,6 +157,20 @@ class StructureTests(unittest.TestCase):
             self.assertEqual(by_code["STR_EXEMPTION_RULE_UNKNOWN"].action, "STOP_AND_ASK_HUMAN")
             self.assertNotIn("EX-MISS", by_code["STR_EXEMPTION_TARGET_MET"].message)
 
+    def test_parse_passed_modules_uses_status_column_only(self) -> None:
+        from arch_harness.core.structure_rules import parse_passed_modules
+
+        table = "\n".join(
+            [
+                "| Module | Status | Notes |",
+                "|---|---|---|",
+                "| `alpha` | IN_PROGRESS | Waiting for beta to PASS |",
+                "| `beta` | PASS | Done |",
+                "| `gamma` | PENDING | N/A |",
+            ]
+        )
+        self.assertEqual(parse_passed_modules(table), frozenset({"beta"}))
+
     def test_symlink_escape_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_root, tempfile.TemporaryDirectory() as outside:
             repo = Path(tmp_root)

@@ -145,6 +145,14 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertIsNotNone(manifest)
 
+    def test_rejects_unhashable_enum_values(self) -> None:
+        data = valid_single()
+        data["repoShape"] = ["single"]
+        data["gates"]["test"]["status"] = {"bad": True}
+        manifest, errors = parse_manifest(data)
+        self.assertIsNone(manifest)
+        self.assertEqual([err.code for err in errors], ["PROTO_MANIFEST_INVALID", "PROTO_MANIFEST_INVALID"])
+
     def test_bool_target_max_and_invalid_date_rejected(self) -> None:
         data = valid_workspace()
         data["exemptions"][0]["targetMax"] = True

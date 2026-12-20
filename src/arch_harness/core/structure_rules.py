@@ -83,22 +83,38 @@ def extract_markdown_links(text: str) -> list[tuple[int, str]]:
     return results
 
 
+_STATUS_HEADER_RE = re.compile(r"^(?:status|状态|当前状态)$", re.IGNORECASE)
+
+
 def parse_passed_modules(text: str) -> frozenset[str]:
-    """Parse module IDs whose Markdown table row status contains standalone PASS."""
+    """Parse module IDs whose Markdown table status column contains standalone PASS."""
     passed: set[str] = set()
+    status_col: int | None = None
+    in_table = False
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
         if not stripped.startswith("|") or not stripped.endswith("|"):
+            in_table = False
+            status_col = None
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         if len(cells) < 2:
             continue
-        # Skip header separator rows like |---|---|
         if all(set(cell) <= set("-: ") for cell in cells):
             continue
-        module_cell = cells[0]
-        if any(_PASS_TOKEN_RE.search(cell) for cell in cells[1:]):
-            id_match = _MODULE_ID_RE.match(module_cell)
+        if not in_table:
+            in_table = True
+            status_col = None
+            for idx, header in enumerate(cells):
+                if idx > 0 and _STATUS_HEADER_RE.match(header.strip("`* ")):
+                    status_col = idx
+                    break
+            if status_col is not None:
+                continue
+        if status_col is None or status_col >= len(cells):
+            continue
+        if _PASS_TOKEN_RE.search(cells[status_col]):
+            id_match = _MODULE_ID_RE.match(cells[0])
             if id_match:
                 passed.add(id_match.group(1))
     return frozenset(passed)

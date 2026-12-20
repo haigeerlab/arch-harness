@@ -410,7 +410,7 @@ def _parse_gates(raw: Any, findings: list[Finding]) -> dict[str, GateSpec]:
                     f"Set '{ctx}.status' to 'deferred' or 'enabled'",
                 )
             )
-        elif item["status"] not in SUPPORTED_GATE_STATUSES:
+        elif not isinstance(item["status"], str) or item["status"] not in SUPPORTED_GATE_STATUSES:
             findings.append(
                 _err(
                     "PROTO_MANIFEST_INVALID",
@@ -641,7 +641,7 @@ def parse_manifest(data: Any) -> tuple[Manifest | None, list[Finding]]:
     repo_shape: str | None = None
     if "repoShape" in data:
         raw_rs = data["repoShape"]
-        if raw_rs not in SUPPORTED_REPO_SHAPES:
+        if not isinstance(raw_rs, str) or raw_rs not in SUPPORTED_REPO_SHAPES:
             findings.append(
                 _err(
                     "PROTO_MANIFEST_INVALID",

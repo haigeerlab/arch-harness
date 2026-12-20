@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import math
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -181,13 +182,13 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         assert err_report is not None
         return _emit(err_report, as_json=args.json)
 
-    if args.timeout <= 0:
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
         report = _protocol_error(
             "gate",
             "PROTO_MANIFEST_INVALID",
             ".",
-            f"Invalid --timeout value {args.timeout}: must be > 0",
-            "Pass a positive number of seconds to --timeout",
+            f"Invalid --timeout value {args.timeout}: must be a finite positive number",
+            "Pass a finite positive number of seconds to --timeout",
         )
         return _emit(report, as_json=args.json)
 

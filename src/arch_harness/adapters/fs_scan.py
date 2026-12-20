@@ -40,10 +40,10 @@ def safe_resolve_within(repo_root: Path, rel_path: str) -> Path | None:
     """Resolve rel_path against repo_root and return None if it escapes via traversal or symlink."""
     if not rel_path or rel_path.startswith("/") or "\x00" in rel_path:
         return None
-    root_resolved = repo_root.resolve()
     try:
+        root_resolved = repo_root.resolve()
         candidate = (root_resolved / rel_path).resolve()
-    except OSError:
+    except (OSError, RuntimeError):
         return None
     try:
         candidate.relative_to(root_resolved)
@@ -69,7 +69,7 @@ def read_manifest_raw(repo_root: Path) -> tuple[bool, Any, str | None]:
         return False, None, None
     try:
         raw_text = manifest_path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return True, None, f"Failed to read {MANIFEST_REL_PATH}: {exc}"
     try:
         data = json.loads(raw_text)

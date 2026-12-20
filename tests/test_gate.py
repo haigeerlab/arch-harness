@@ -62,6 +62,29 @@ class GateTests(unittest.TestCase):
             self.assertEqual((code, timed_out), (0, False))
             self.assertIn("shell-ok", out)
 
+    def test_runner_timeout_kills_process_group_when_parent_exits_on_sigterm(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = Path(tmp)
+            pid_file = cwd / "grandchild.pid"
+            script = (
+                f"{sys.executable} -c 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)' & "
+                f"echo $! > {pid_file}; "
+                "sleep 30"
+            )
+            code, timed_out, _, _, _ = run_gate_command(script, cwd=cwd, timeout_sec=0.8)
+            self.assertIsNone(code)
+            self.assertTrue(timed_out)
+            child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            alive = True
+            for _ in range(20):
+                try:
+                    os.kill(child_pid, 0)
+                    time.sleep(0.05)
+                except ProcessLookupError:
+                    alive = False
+                    break
+            self.assertFalse(alive, f"SIGTERM-ignoring grandchild PID {child_pid} survived group SIGKILL")
+
     def test_runner_timeout_kills_process_group(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)

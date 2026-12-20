@@ -115,6 +115,23 @@ class CliE2ETests(unittest.TestCase):
             self.assertEqual(payload_na["status"], "FAIL")
             self.assertEqual(payload_na["findings"][0]["code"], "GAT_UNEXPECTED_NA")
 
+    def test_non_finite_timeout_and_invalid_utf8_manifest_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            shutil.copytree(FIXTURES / "php_sample", repo, dirs_exist_ok=True)
+            _git_init_and_commit(repo)
+
+            for bad_timeout in ("nan", "inf", "-1", "0"):
+                proc = _run_cli("gate", "--repo", str(repo), "--timeout", bad_timeout, "--json")
+                self.assertEqual(proc.returncode, 2, msg=bad_timeout)
+                self.assertEqual(json.loads(proc.stdout)["status"], "PROTOCOL_ERROR")
+
+            (repo / ".harness" / "manifest.json").write_bytes(b"\xff\xfe\x00\x80")
+            for cmd in ("doctor", "floor", "structure", "gate"):
+                proc = _run_cli(cmd, "--repo", str(repo), "--json")
+                self.assertEqual(proc.returncode, 2, msg=cmd)
+                self.assertEqual(json.loads(proc.stdout)["status"], "PROTOCOL_ERROR")
+
     def test_doctor_text_includes_security_note(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

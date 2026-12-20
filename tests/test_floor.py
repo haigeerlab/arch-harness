@@ -148,6 +148,10 @@ class FloorRulesTests(unittest.TestCase):
         c7["exemptions"][0]["targetMax"] = 250
         cases.append(("widened targetMax", c7))
 
+        c8 = copy.deepcopy(base)
+        c8["gates"]["lint"]["command"] = ["echo", "weakened"]
+        cases.append(("modified enabled gate command", c8))
+
         for label, curr in cases:
             with self.subTest(label=label):
                 findings = evaluate_manifest_change(base, curr)
