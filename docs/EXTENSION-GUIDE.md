@@ -57,12 +57,12 @@ extensions/ext-<ecosystem>/
 
 所有挂入 `.harness/manifest.json` `gates.<name>.command` 的扩展脚本必须遵守：
 
-| 退出码 | 语义 | 主板调度判定 |
+| 退出码 | 扩展脚本独立运行语义 | 作为 `gates.<name>.command` 子进程时的主板裁决 |
 |---|---|---|
-| `0` | `PASS` | 门禁通过 |
-| `1`（或其他非 `0`/非合法 `77`） | `FAIL` | 阻断交付 |
-| `2` | `PROTOCOL_ERROR` | 配置/输入/环境异常，Fail-Closed |
-| `77` | `SKIPPED` | **仅 `status == "deferred"` 时合法**；`enabled` 门禁返 `77` 直接判 `GAT_UNEXPECTED_NA (FAIL)` |
+| `0` | `PASS` | `PASS`（门禁通过） |
+| `1`（或其他非 `0`/非合法 `77`） | `FAIL` | `GAT_CMD_FAILED`（`FAIL`，阻断交付） |
+| `2` | `PROTOCOL_ERROR`（配置/输入/环境异常） | `GAT_CMD_FAILED`（`FAIL`；主板仅对自身协议预检返回顶层 `2`） |
+| `77` | `SKIPPED` | **仅 `status == "deferred"` 时为 `SKIPPED`**；`enabled` 门禁返 `77` 直接判 `GAT_UNEXPECTED_NA (FAIL)` |
 
 优先推荐在模板中使用 `string[]`（argv 直传）形式配置 `command`，避免 shell 注入。
 

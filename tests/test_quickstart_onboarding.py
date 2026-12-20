@@ -109,15 +109,18 @@ class M4OnboardingAndDocsTests(unittest.TestCase):
         self.assertLess(elapsed, 60.0, f"Fresh repo onboarding took too long: {elapsed:.2f}s")
 
     def test_all_public_docs_have_no_broken_relative_links(self) -> None:
-        doc_paths = [
+        required_docs = [
             ROOT / "README.md",
             ROOT / "AGENTS.md",
             ROOT / "CONTRIBUTING.md",
-            *sorted((ROOT / "docs").glob("*.md")),
+            ROOT / "docs" / "QUICKSTART.md",
+            ROOT / "docs" / "EXTENSION-GUIDE.md",
             ROOT / "extensions" / "EXTENSION-PORT.md",
             ROOT / "extensions" / "ext-js-ts" / "README.md",
         ]
-        self.assertGreaterEqual(len(doc_paths), 8)
+        for req in required_docs:
+            self.assertTrue(req.is_file(), f"Required public doc is missing: {req.relative_to(ROOT)}")
+        doc_paths = sorted({*required_docs, *(ROOT / "docs").glob("*.md")})
         broken: list[str] = []
         for doc_path in doc_paths:
             text = doc_path.read_text(encoding="utf-8")

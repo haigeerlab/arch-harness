@@ -79,7 +79,7 @@ arch-harness init \
   --repo . \
   --shape workspace \
   --blueprint slgh \
-  --unit-roots packages/*,apps/* \
+  --unit-roots 'packages/*,apps/*' \
   --languages ts \
   --deferred-gate size=shell \
   --dry-run \
@@ -98,7 +98,10 @@ arch-harness init \
 
 ```yaml
 name: harness
-on: [pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -110,10 +113,15 @@ jobs:
         with:
           python-version: "3.10"
       - run: python3 -m pip install git+https://github.com/haigeerlab/arch-harness.git
-      - run: arch-harness check --base origin/main --json
+      - name: PR read-only static checks
+        if: github.event_name == 'pull_request'
+        run: arch-harness check --skip-gates --base origin/main --json
+      - name: Trusted main full checks
+        if: github.event_name == 'push'
+        run: arch-harness check --base HEAD~1 --json
 ```
 
-> **安全提醒**：严禁对未审查的外部 PR 直接运行 `gate` 或完整 `check`（二者会执行仓内配置的门禁命令）；初筛外部 PR 请先运行 `arch-harness check --skip-gates --base origin/main --json`，仅执行只读静态检查。
+> **安全提醒**：严禁对未审查的外部 PR 直接运行 `gate` 或完整 `check`（二者会执行仓内配置的门禁命令）；上述示例在 `pull_request` 上默认使用 `--skip-gates` 仅跑只读静态检查，完整门禁仅在可信分支（如 `main` 的 `push`）或维护者审查后的受控流程中运行。
 
 ### 5.2 统一退出码与三档自愈动作
 
