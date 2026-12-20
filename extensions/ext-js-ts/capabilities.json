@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "extension": "ext-js-ts",
+  "capabilities": {
+    "pure-ts": {
+      "description": "Pure TypeScript/JavaScript library with zero DOM, React, Vue, or Node runtime coupling",
+      "env": "es2022",
+      "jsxA11y": false,
+      "forbiddenImports": [
+        "^(?:react|react-dom|vue)(?:/|$)",
+        "^node:"
+      ],
+      "forbiddenGlobals": ["window", "document", "localStorage", "sessionStorage", "process"],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    },
+    "node-cli": {
+      "description": "Node.js CLI, tooling, or server utility free of browser UI frameworks",
+      "env": "node",
+      "jsxA11y": false,
+      "forbiddenImports": [
+        "^(?:react|react-dom|vue)(?:/|$)"
+      ],
+      "forbiddenGlobals": ["window", "document"],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    },
+    "react-ui": {
+      "description": "Shared React UI component library with accessibility rules and no Node imports",
+      "env": "browser",
+      "jsxA11y": true,
+      "forbiddenImports": [
+        "^node:",
+        "^(?:vue)(?:/|$)"
+      ],
+      "forbiddenGlobals": [],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    },
+    "react-spa": {
+      "description": "Standalone React single-page application isolated from sibling apps and Node APIs",
+      "env": "browser",
+      "jsxA11y": true,
+      "forbiddenImports": [
+        "^node:",
+        "^(?:vue)(?:/|$)"
+      ],
+      "forbiddenGlobals": [],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    },
+    "vue-spa": {
+      "description": "Standalone Vue single-page application isolated from React, Node APIs, and sibling apps",
+      "env": "browser",
+      "jsxA11y": false,
+      "forbiddenImports": [
+        "^node:",
+        "^(?:react|react-dom)(?:/|$)"
+      ],
+      "forbiddenGlobals": [],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    },
+    "ssr-app": {
+      "description": "Universal server-rendered web application isolated from sibling applications",
+      "env": "universal",
+      "jsxA11y": true,
+      "forbiddenImports": [],
+      "forbiddenGlobals": [],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    },
+    "host-embedded": {
+      "description": "Embedded host/webview UI shell isolated from Node runtime APIs and sibling apps",
+      "env": "browser",
+      "jsxA11y": true,
+      "forbiddenImports": [
+        "^node:"
+      ],
+      "forbiddenGlobals": [],
+      "forbidAppImports": true,
+      "forbidSrcDeepImports": true
+    }
+  }
+}

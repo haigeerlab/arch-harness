@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "workspace",
+  "blueprint": "slgh",
+  "languages": ["ts"],
+  "unitRoots": ["packages/*", "apps/*"],
+  "protectedPaths": ["CONSTRAINTS.md"],
+  "units": [
+    {
+      "path": "packages/core",
+      "capabilities": ["pure-ts"],
+      "ruleKey": "core"
+    },
+    {
+      "path": "packages/ui",
+      "capabilities": ["react-ui"],
+      "ruleKey": "ui"
+    },
+    {
+      "path": "apps/web",
+      "capabilities": ["react-spa"],
+      "ruleKey": "web"
+    },
+    {
+      "path": "apps/cli",
+      "capabilities": ["node-cli"],
+      "ruleKey": "cli"
+    }
+  ],
+  "gates": {
+    "js-floor": {
+      "status": "enabled",
+      "command": ["node", "extensions/ext-js-ts/bin/check-js-floor.mjs", "--repo", "."]
+    },
+    "js-ghost-config": {
+      "status": "enabled",
+      "command": ["node", "extensions/ext-js-ts/bin/check-js-ghost-config.mjs", "--repo", "."]
+    },
+    "coverage-ratchet": {
+      "status": "enabled",
+      "command": ["node", "extensions/ext-js-ts/bin/check-coverage-ratchet.mjs", "--repo", "."]
+    }
+  },
+  "exemptions": []
+}

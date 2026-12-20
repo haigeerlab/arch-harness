@@ -6,7 +6,7 @@
 
 - 每个扩展针对一种或多种 `capabilities` 标签（例如 `pure-ts`、`react-spa`、`php-laravel`、`rust-tauri`、`godot-game`）提供推荐目录骨架与语言原生规则配置模板。
 - 扩展不得修改 `core/` 纯判定核，也不得将语言原生白名单校验硬编码进主板。
-- **M2 `ext-js-ts` 槽位契约**：支持 `single` 与 `workspace` 形态的单元级能力混搭 ESLint/检查模板、覆盖率高水位棘轮与 `knip` 死代码检查。
+- **M2 `ext-js-ts` 槽位契约**：已实装于 [ext-js-ts/README.md](./ext-js-ts/README.md)（支持 `single` 与 `workspace` 双形态单元能力混搭模板、语义级防偷懒、覆盖率高水位棘轮与 JS/TS 幽灵配置反检）。
 
 ## 2. 门禁命令映射（Gate Command Mapping）
 
