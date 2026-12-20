@@ -452,11 +452,15 @@ test('check-coverage-ratchet ignores root config and generated files in changed-
     fs.writeFileSync(path.join(dir, 'apps/web/src/index.ts'), 'export const ok = 1;\n', 'utf8');
     initGitRepo(dir);
 
-    // Modify registered source (covered) plus unexecuted root config and generated files.
+    // Modify registered source (covered) plus unexecuted root configs, unit-level generated file, and unregistered unit file.
     fs.writeFileSync(path.join(dir, 'apps/web/src/index.ts'), 'export const ok = 1;\nexport const two = 2;\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'apps/web/src/helper.generated.ts'), 'export const gen = 1;\nexport const gen2 = 2;\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'eslint.config.mjs'), 'export default [{ rules: { semi: "error" } }];\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'eslint.generated.mjs'), 'export const rules = [{ a: 1 }, { b: 2 }];\n', 'utf8');
     fs.writeFileSync(path.join(dir, 'vitest.config.ts'), 'export const cfg = { test: true };\n', 'utf8');
+    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'scripts/helper.mjs'), 'export const util = 1;\nexport const util2 = 2;\n', 'utf8');
+    execFileSync('git', ['add', '.'], { cwd: dir });
     fs.mkdirSync(path.join(dir, 'coverage'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'coverage/lcov.info'),
@@ -471,6 +475,13 @@ test('check-coverage-ratchet ignores root config and generated files in changed-
     const res = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
     assert.equal(res.status, 0, res.stdout);
     assert.equal(JSON.parse(res.stdout).status, 'PASS');
+
+    // Negative check: uncovered changed line inside registered business source must still fail.
+    fs.writeFileSync(path.join(dir, 'apps/web/src/index.ts'), 'export const ok = 1;\nexport const two = 2;\nexport const three = 3;\n', 'utf8');
+    execFileSync('git', ['add', 'apps/web/src/index.ts'], { cwd: dir });
+    const failRes = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
+    assert.equal(failRes.status, 1, failRes.stdout);
+    assert.ok(JSON.parse(failRes.stdout).findings.some((f) => f.code === 'JS_COV_CHANGED_BELOW_MIN'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
