@@ -171,6 +171,19 @@ class StructureTests(unittest.TestCase):
         )
         self.assertEqual(parse_passed_modules(table), frozenset({"beta"}))
 
+    def test_parse_passed_modules_handles_index_column_and_chinese_headers(self) -> None:
+        from arch_harness.core.structure_rules import parse_passed_modules
+
+        table = "\n".join(
+            [
+                "| # | 模块 ID | 职责 | 当前状态 |",
+                "|---|---|---|---|",
+                "| 1 | `day0-scaffold` | 骨架与硬轨 | `PASS` |",
+                "| 2 | `web-shell` | 访客端 | `FAIL` |",
+            ]
+        )
+        self.assertEqual(parse_passed_modules(table), frozenset({"day0-scaffold"}))
+
     def test_symlink_escape_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_root, tempfile.TemporaryDirectory() as outside:
             repo = Path(tmp_root)

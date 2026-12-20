@@ -546,6 +546,10 @@ export function buildEslintFlatConfig(manifest, registry, options = {}) {
   const registryCaps = registry.capabilities ?? {};
   const unknownCapabilities = [];
   const blocks = [];
+  const appUnits = (manifest.units ?? [])
+    .filter((u) => typeof u.path === 'string' && u.path.startsWith('apps/'))
+    .map((u) => ({ path: u.path, name: u.path.slice('apps/'.length).split('/')[0] }))
+    .filter((u) => Boolean(u.name));
 
   for (const unit of manifest.units ?? []) {
     const merged = mergeCapabilitySpecs(unit.capabilities ?? [], registryCaps);
@@ -560,7 +564,7 @@ export function buildEslintFlatConfig(manifest, registry, options = {}) {
 
     const patterns = [];
     if (merged.forbidSrcDeepImports) {
-      const deepGroups = ['**/packages/*/src/**', '**/apps/*/src/**'];
+      const deepGroups = ['**/packages/*/src/**', '**/apps/*/src/**', '../../*/src/**', '../../../*/src/**'];
       if (scope) {
         deepGroups.unshift(`${scope}/*/src`, `${scope}/*/src/*`);
       }
@@ -571,6 +575,18 @@ export function buildEslintFlatConfig(manifest, registry, options = {}) {
     }
     if (merged.forbidAppImports) {
       const appGroups = ['../apps/*', '../../apps/*', '**/apps/*'];
+      if (unit.path.startsWith('apps/')) {
+        for (const sibling of appUnits) {
+          if (sibling.path !== unit.path) {
+            appGroups.push(
+              `../${sibling.name}`,
+              `../${sibling.name}/**`,
+              `../../${sibling.name}`,
+              `../../${sibling.name}/**`
+            );
+          }
+        }
+      }
       if (scope) {
         appGroups.push(`${scope}/*-app`, `${scope}/*-app/*`);
       }

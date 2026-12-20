@@ -77,6 +77,9 @@ _PLACEHOLDER_MARKERS = (
 _TODO_COMMENT_RE = re.compile(r"(?://|#|/\*|\*|--)\s*(?:TODO|FIXME)\s*:")
 _EMPTY_CATCH_RE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
 _EMPTY_EXCEPT_PASS_RE = re.compile(r"\bexcept\b[^:\n]*:\s*pass\b")
+_EMPTY_BLOCK_CODE_SUFFIXES = frozenset(_SUPPRESSION_PATTERNS.keys()) | frozenset(
+    {".java", ".go", ".kt", ".swift", ".c", ".cc", ".cpp", ".h", ".hpp", ".rb"}
+)
 
 
 @dataclass(frozen=True)
@@ -373,7 +376,9 @@ def evaluate_floor(
                 )
             )
 
-        if _EMPTY_CATCH_RE.search(added.text) or _EMPTY_EXCEPT_PASS_RE.search(added.text):
+        if suffix in _EMPTY_BLOCK_CODE_SUFFIXES and (
+            _EMPTY_CATCH_RE.search(added.text) or _EMPTY_EXCEPT_PASS_RE.search(added.text)
+        ):
             findings.append(
                 make_finding(
                     "FLR_EMPTY_BLOCK_SUSPECT",

@@ -2,6 +2,21 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.1.1] - 2026-12-20
+
+基于多模块端到端对标实测修复 4 项真实缺口并补充文档提示：
+
+### 修复
+
+- **主板 `core/structure_rules.py`**：`parse_passed_modules` 按表头自动定位模块 ID 列（支持 `Module` / `Module id` / `模块` / `模块 ID`），兼容首列为序号 `#` 的多列 `CAPABILITY-MAP.md` 表格，避免漏报 `STR_GATE_PROMOTION_REQUIRED`。
+- **主板 `core/floor_rules.py`**：`FLR_EMPTY_BLOCK_SUSPECT` 仅对代码文件后缀触发，消除 `CONSTRAINTS.md` 等 Markdown 文档正文提及 `catch {}` 时的误报警告。
+- **`ext-js-ts` `lib/parsers.mjs`**：多 `apps/*` 工作区生成 ESLint 规则时显式追加兄弟应用相对路径禁令（`../<sibling>/**`、`../../<sibling>/**`）与同级相对 `src/` 深导禁令（`../../*/src/**`），封堵无 `apps/` 前缀的跨应用相对导入绕过。
+- **`ext-js-ts` `bin/check-coverage-ratchet.mjs`**：变更行覆盖率分母排除工具配置文件（`*.config.[cm]?[jt]s`）与自动生成文件（`*.generated.[cm]?[jt]s`），并在存在合法 `workspace` `.harness/manifest.json` 时限定在已登记 `units[]` 内。
+
+### 文档
+
+- **`extensions/ext-js-ts/README.md`**：补充 ESLint 9 Flat Config 叠加提示（项目专属包禁令应使用 `no-restricted-syntax` 以免整条覆盖生成规则中的 `no-restricted-imports`）。
+
 ## [0.1.0] - 2026-12-20
 
 首个公开可用版本，完成 M1 → M2 → M3a → M4 全链路闭环：

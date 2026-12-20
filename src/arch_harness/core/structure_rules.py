@@ -84,18 +84,21 @@ def extract_markdown_links(text: str) -> list[tuple[int, str]]:
 
 
 _STATUS_HEADER_RE = re.compile(r"^(?:status|状态|当前状态)$", re.IGNORECASE)
+_MODULE_ID_HEADER_RE = re.compile(r"^(?:module(?:\s*id)?|模块(?:\s*id)?)$", re.IGNORECASE)
 
 
 def parse_passed_modules(text: str) -> frozenset[str]:
     """Parse module IDs whose Markdown table status column contains standalone PASS."""
     passed: set[str] = set()
     status_col: int | None = None
+    module_col: int = 0
     in_table = False
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
         if not stripped.startswith("|") or not stripped.endswith("|"):
             in_table = False
             status_col = None
+            module_col = 0
             continue
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         if len(cells) < 2:
@@ -105,16 +108,26 @@ def parse_passed_modules(text: str) -> frozenset[str]:
         if not in_table:
             in_table = True
             status_col = None
+            module_col = 0
             for idx, header in enumerate(cells):
-                if idx > 0 and _STATUS_HEADER_RE.match(header.strip("`* ")):
+                cleaned = header.strip("`* ")
+                if idx > 0 and _STATUS_HEADER_RE.match(cleaned):
                     status_col = idx
                     break
+            matched_module_col: int | None = None
+            for idx, header in enumerate(cells):
+                cleaned = header.strip("`* ")
+                if idx != status_col and _MODULE_ID_HEADER_RE.match(cleaned):
+                    matched_module_col = idx
+                    break
+            if matched_module_col is not None:
+                module_col = matched_module_col
             if status_col is not None:
                 continue
-        if status_col is None or status_col >= len(cells):
+        if status_col is None or status_col >= len(cells) or module_col >= len(cells):
             continue
         if _PASS_TOKEN_RE.search(cells[status_col]):
-            id_match = _MODULE_ID_RE.match(cells[0])
+            id_match = _MODULE_ID_RE.match(cells[module_col])
             if id_match:
                 passed.add(id_match.group(1))
     return frozenset(passed)

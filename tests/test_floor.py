@@ -175,6 +175,21 @@ class FloorRulesTests(unittest.TestCase):
         self.assertEqual({f.code for f in findings}, {"FLR_TODO_ADDED", "FLR_EMPTY_BLOCK_SUSPECT"})
         self.assertTrue(all(f.severity == "warn" for f in findings))
 
+    def test_empty_block_heuristic_skips_markdown_docs(self) -> None:
+        manifest = _make_manifest()
+        doc_sample = "Avoid empty `" + "catch" + " {}` in handlers."
+        py_sample = "except " + "ValueError: " + "pass"
+        diff = DiffData(
+            touched_paths=("docs/RULES.md", "docs/notes.txt", "handler.py"),
+            added_lines=(
+                AddedLine("docs/RULES.md", 1, doc_sample),
+                AddedLine("docs/notes.txt", 1, doc_sample),
+                AddedLine("handler.py", 1, py_sample),
+            ),
+        )
+        findings = evaluate_floor(manifest, diff)
+        self.assertEqual([(f.code, f.file) for f in findings], [("FLR_EMPTY_BLOCK_SUSPECT", "handler.py")])
+
 
 if __name__ == "__main__":
     unittest.main()
