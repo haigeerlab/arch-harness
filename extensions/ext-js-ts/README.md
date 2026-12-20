@@ -27,6 +27,32 @@
 >
 > **`single` 混合目录能力建议**：当 `single` 仓同时包含 `src/core/` 与 `src/ui/` 时，单元 `.` 建议仅声明应用层标签（如 `react-spa` 或 `vue-spa`），勿将 `pure-ts` 与其混挂在 `.` 上以免全局封禁冲突；`src/core/**` 纯度由仓内 ESLint 针对 `src/core/**` 的 `files` 块约束，或拆分为 `workspace` 多单元。
 
+## 前端 UI 交付基线与交互测试模板
+
+为弥补纯静态门禁对浏览器运行态与交互层的盲区，同时保持 `ext-js-ts` **零三方运行时依赖**（不内置 Playwright 或公共浏览器检查器），本扩展提供两份可复用标准模板：
+
+- [templates/FRONTEND-UI-BASELINE.md](./templates/FRONTEND-UI-BASELINE.md)：按「质量目标 + 适用条件 + 推荐默认做法」组织的 Tier 0 / Tier 1 前端 UI 基线（核心状态、容错与 404、防呆、双视口与 `fit-to-view`、零未捕获异常与零非预期同源 404、动效微交互/无障碍与视觉克制）；
+- [templates/TEST-PLAN.template.md](./templates/TEST-PLAN.template.md)：三层测试职责分工、四象限单模块交互矩阵、里程碑「一表三证」交付场景表、正向文档自循环规约与全模块必填《文档影响核销表》（含最小填写示例）。
+
+### 原生命令插槽挂载浏览器冒烟与契约说明
+
+1. **退出码映射分层（CLI 报告 vs 主板门禁）**：扩展 CLI 自身 `--json` 报告使用 4 态与 `0 / 1 / 2 / 77`（非法参数或边界校验失败返回 `PROTOCOL_ERROR` / `2`）；但依据 [EXTENSION-PORT.md](../EXTENSION-PORT.md) 第 18 行，主板 `arch-harness gate` 消费子进程退出码时，除 `0` 与合法 `77` 以外的所有非零退出码（包括 `2`）均统一判为门禁 `FAIL`。
+2. **能力标签选择与原生 `argv` 挂载示例**：默认 [templates/single.manifest.json](./templates/single.manifest.json) 保持 `node-cli`。前端目标仓初始化时须按实际 UI 技术栈声明 `react-spa` / `vue-spa` 等能力标签（并沿用上方 `single` 混合目录建议，勿将 `pure-ts` 与应用层标签混挂在 `.`），再通过目标仓自身原生浏览器工具链挂载门禁命令：
+
+   ```json
+   {
+     "gates": {
+       "ui-smoke": {
+         "status": "deferred",
+         "command": ["node", "tests/e2e/ui-smoke.mjs", "--deferred"]
+       }
+     }
+   }
+   ```
+
+3. **`deferred` → `enabled` 迁移约束**：门禁从 `"status": "deferred"` 切换为 `"enabled"` 时，**必须同步移除**命令数组中的 `--deferred` 兼容跳过参数；否则缺少前置运行时返回 `77` 会被主板判为 `GAT_UNEXPECTED_NA`（`FAIL`）。
+4. **路径校验安全分工**：若目标仓自定义 Node 脚本复用 [lib/common.mjs](./lib/common.mjs)，须先调用 `safeResolveWithin(repoRoot, relPath)` 仅做路径边界与防 symlink 逃逸校验（该函数会重建不存在的路径尾部并返回非空路径，**不保证目标存在**），再独立调用 `isDirWithinRepo` / `isFileWithinRepo`（两者内部已封装 `safeResolveWithin`）确认构建产物目录与入口文件真实存在。
+
 ## 最小双样例
 
 - 单包样例：[examples/single-cli/](./examples/single-cli/)（`repoShape: "single"`, `node-cli`）
