@@ -10,6 +10,9 @@
 - 自治红线（A 档受保护）：[CONSTRAINTS.md](./CONSTRAINTS.md)
 - 自举协议配置：[.harness/manifest.json](./.harness/manifest.json)
 - 第 3 层扩展槽位规范：[EXTENSION-PORT.md](./extensions/EXTENSION-PORT.md)
+- 10 分钟接入指南：[QUICKSTART.md](./docs/QUICKSTART.md)
+- 第 3 层扩展编写指南：[EXTENSION-GUIDE.md](./docs/EXTENSION-GUIDE.md)
+- 开源贡献指南：[CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## 目录分层与硬边界
 

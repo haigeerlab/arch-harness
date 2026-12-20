@@ -1,0 +1,139 @@
+# `arch-harness` 10 分钟接入指南（QUICKSTART）
+
+本指南帮助你在满足前置条件的新仓库或存量仓库中，**10 分钟内**完成 `arch-harness` 协议接入、全套传感器验证与 CI 集成。
+
+---
+
+## 1. 前置条件
+
+- `Python >= 3.10`（纯标准库运行，**零三方运行依赖**）
+- `git`（且目标目录位于有效 Git 工作树内）
+
+## 2. 安装或免安装调用
+
+目前可通过源码安装或直接通过 `PYTHONPATH` 调用（尚未发布至 PyPI）：
+
+```bash
+# 方式 A：从 GitHub 直接安装
+python3 -m pip install git+https://github.com/haigeerlab/arch-harness.git
+
+# 方式 B：克隆后可编辑安装
+python3 -m pip install -e .
+
+# 方式 C：免安装直接调用（以下示例若未安装可替换为该前缀）
+PYTHONPATH=src python3 -m arch_harness doctor --json
+```
+
+---
+
+## 3. 场景 A：单包 / CLI / 服务仓（`single`，约 3 分钟）
+
+进入你的目标 Git 仓库根目录后执行：
+
+```bash
+# 第 1 步：预览初始化计划（零写盘，且会预检 symlink 与冲突）
+arch-harness init \
+  --repo . \
+  --shape single \
+  --blueprint contract-core \
+  --languages py \
+  --gate test="python3 -m unittest" \
+  --with-docs \
+  --dry-run \
+  --json
+
+# 第 2 步：确认计划无误后实际落盘（去掉 --dry-run）
+arch-harness init \
+  --repo . \
+  --shape single \
+  --blueprint contract-core \
+  --languages py \
+  --gate test="python3 -m unittest" \
+  --with-docs \
+  --json
+
+# 第 3 步：提交 .harness/manifest.json 后运行全套传感器
+git add .harness/manifest.json
+git commit -m "chore: 接入 arch-harness 协议配置"
+arch-harness doctor --json
+arch-harness structure --json
+arch-harness floor --json
+arch-harness gate --json
+arch-harness check --json
+arch-harness evolve --json
+```
+
+安全说明：
+- 若 `.harness/manifest.json` 已存在，`init` 即使带 `--dry-run` 也会返回 `INIT_TARGET_EXISTS`（退出码 `1`），绝不静默覆盖；
+- `--with-docs` 仅在缺失时生成符合预算的最小 `AGENTS.md` 与 `CONSTRAINTS.md`，已存在的文件自动标为 `skipped_exists` 并保留原样；
+- `--gate NAME=COMMAND` 无 shell 元字符时自动拆为推荐的 `string[]`（argv 直传），含管道/重定向等元字符时保留为 `string`（经 `/bin/sh -c` 执行）。
+
+---
+
+## 4. 场景 B：多包 Monorepo（`workspace`，约 5 分钟）
+
+对于包含 `packages/*` 或 `apps/*` 等子目录的多包仓库：
+
+```bash
+arch-harness init \
+  --repo . \
+  --shape workspace \
+  --blueprint slgh \
+  --unit-roots packages/*,apps/* \
+  --languages ts \
+  --deferred-gate size=shell \
+  --dry-run \
+  --json
+```
+
+- `init` 会自动发现 `unitRoots` 下的真实子目录（跳过隐藏目录与 `node_modules`/`dist`/`build` 等缓存目录），并为每个单元生成唯一的 `ruleKey`；
+- 如需自定义目录范围，可重复传 `--unit <path>`；若未发现任何单元，`init` 将 Fail-Closed 返回退出码 `2`；
+- JS/TS 生态的单元能力混搭 ESLint 模板、语义级防偷懒、覆盖率高水位棘轮与幽灵配置反检，详见 [ext-js-ts/README.md](../extensions/ext-js-ts/README.md)。
+
+---
+
+## 5. 日常协作、CI 集成与退出码
+
+### 5.1 最小 GitHub Actions 示例
+
+```yaml
+name: harness
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: python3 -m pip install git+https://github.com/haigeerlab/arch-harness.git
+      - run: arch-harness check --base origin/main --json
+```
+
+> **安全提醒**：严禁对未审查的外部 PR 直接运行 `gate` 或完整 `check`（二者会执行仓内配置的门禁命令）；初筛外部 PR 请先运行 `arch-harness check --skip-gates --base origin/main --json`，仅执行只读静态检查。
+
+### 5.2 统一退出码与三档自愈动作
+
+| 退出码 | 顶层 `status` | 含义 |
+|---|---|---|
+| `0` | `PASS` / `SKIPPED` | 检查通过（或目标门禁均为 `deferred` 合法跳过） |
+| `1` | `FAIL` | 阻断级违规命中、启用门禁失败或错误返回 `77` |
+| `2` | `PROTOCOL_ERROR` | Python 版本不足、缺 `git`、路径解析失败、`manifest.json` 非法或 CLI 参数错误 |
+| `77` | `SKIPPED`（仅子进程） | 仅允许 `status == "deferred"` 的门禁子进程返回；`enabled` 门禁返 `77` 直接判 `FAIL` |
+
+每条诊断均附带 `fixHint` 与唯一 `action`：
+- `AUTO_FIXABLE`（C 档）：确定性机械修复后重跑验证；
+- `PLAN_UPDATE`（B 档）：随模块计划更新单元登记、门禁晋级或删除死豁免；
+- `STOP_AND_ASK_HUMAN`（A 档）：涉及 `protectedPaths`、裁判字段放宽或未知豁免规则，必须停下等待人工拍板。
+
+---
+
+## 6. 与既有协作文件零侵入协同
+
+- `CONSTRAINTS.md`（若存在）：自动校验 `<= 40` 行且规则条数 `<= 15`，并默认纳入 `protectedPaths` 监控；
+- `spec/CAPABILITY-MAP.md`（若存在）：仅只读解析状态列；当 `enableAtModule` 对应模块进入 `PASS` 后，若门禁仍为 `deferred`，`structure` 与 `evolve` 将阻断并提示晋级为 `enabled`。
+
+完整字段与诊断码真值表见 [GLOSSARY.md](./GLOSSARY.md)，架构与算法见 [ARCHITECTURE.md](./ARCHITECTURE.md)。

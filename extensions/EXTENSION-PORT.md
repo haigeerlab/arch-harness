@@ -1,6 +1,6 @@
 # Extension Port v1（第 3 层生态扩展插槽规范）
 
-> 主板内核 `arch-harness` 永远不感知 `pnpm`、`eslint`、`composer`、`cargo` 或 `godot`。第 3 层扩展（M2 首实装 `ext-js-ts`）仅通过以下 3 个纯声明式接入点对接主板。
+> 主板内核 `arch-harness` 永远不感知 `pnpm`、`eslint`、`composer`、`cargo` 或 `godot`。第 3 层扩展（M2 首实装 `ext-js-ts`）仅通过以下 3 个纯声明式接入点对接主板。实操目录布局与验收清单见 [EXTENSION-GUIDE.md](../docs/EXTENSION-GUIDE.md)。
 
 ## 1. 单元能力模板（Unit Capability Templates）
 
