@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Sequence
 
 from arch_harness.adapters.fs_scan import read_manifest_raw, scan_structure
-from arch_harness.adapters.fs_write import probe_init_workspace, write_init_files
+from arch_harness.adapters.fs_write import probe_init_workspace, validate_init_targets, write_init_files
 from arch_harness.adapters.git_diff import check_git_available, collect_git_diff, resolve_default_base
 from arch_harness.adapters.runner import run_gate_command
 from arch_harness.core.check_policy import StepOutcome, aggregate_check
@@ -60,7 +60,19 @@ def run_env_preflight(repo_arg: str, tool: str) -> tuple[Path, Report | None]:
             ),
         )
 
-    repo_root = Path(repo_arg).resolve()
+    try:
+        repo_root = Path(repo_arg).resolve()
+    except (OSError, RuntimeError) as exc:
+        return (
+            Path(repo_arg),
+            _protocol_error(
+                tool,
+                "PROTO_GIT_MISSING",
+                ".",
+                f"Failed to resolve repository path '{repo_arg}': {exc}",
+                "Ensure --repo points to an accessible git repository without symlink loops",
+            ),
+        )
     git_ok, git_err = check_git_available(repo_root)
     if not git_ok:
         return (
@@ -317,6 +329,17 @@ def _cmd_init(args: argparse.Namespace) -> int:
     if plan_err is not None or plan is None:
         assert plan_err is not None
         return _emit(plan_err, as_json=args.json)
+
+    _, target_err = validate_init_targets(repo_root, plan.files_to_write)
+    if target_err is not None:
+        report = build_report(
+            "init",
+            [target_err],
+            status="FAIL",
+            exit_code=1,
+            planned_files=plan.planned_files,
+        )
+        return _emit(report, as_json=args.json)
 
     if args.dry_run:
         report = build_report(

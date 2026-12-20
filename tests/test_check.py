@@ -105,7 +105,8 @@ class CheckTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(data), encoding="utf-8")
             _git_init_and_commit(repo)
             (repo / "src" / "bad.py").parent.mkdir(parents=True, exist_ok=True)
-            (repo / "src" / "bad.py").write_text("x = 1  # noqa\n", encoding="utf-8")
+            suppression_line = "x = 1  # " + "noqa\n"
+            (repo / "src" / "bad.py").write_text(suppression_line, encoding="utf-8")
             subprocess.run(["git", "-C", str(repo), "add", "src/bad.py"], check=True, capture_output=True)
 
             proc = _run_cli("check", "--repo", str(repo), "--json")

@@ -10,7 +10,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from arch_harness.adapters.fs_write import is_safe_write_target
+from arch_harness.adapters.fs_write import (
+    _DIR_FLAGS,
+    _write_exclusive_under_root_fd,
+    is_safe_write_target,
+    write_init_files,
+)
 from arch_harness.core.init_rules import parse_deferred_gate_flag, parse_gate_flag
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -204,6 +209,55 @@ class InitTests(unittest.TestCase):
             self.assertEqual(payload["status"], "FAIL")
             self.assertEqual(payload["findings"][0]["code"], "INIT_WRITE_FAILED")
             self.assertFalse((outside / "manifest.json").exists())
+
+    def test_dry_run_rejects_unsafe_doc_symlink_and_write_blocks_symlink_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            repo = Path(tmp) / "repo-doc-link"
+            repo.mkdir()
+            _git_init(repo)
+            (repo / "AGENTS.md").symlink_to(outside / "AGENTS.md")
+
+            dry = _run_cli("init", "--repo", str(repo), "--languages", "py", "--with-docs", "--dry-run", "--json")
+            self.assertEqual(dry.returncode, 1, msg=dry.stdout + dry.stderr)
+            dry_payload = json.loads(dry.stdout)
+            self.assertEqual(dry_payload["status"], "FAIL")
+            self.assertEqual(dry_payload["findings"][0]["code"], "INIT_WRITE_FAILED")
+            self.assertFalse((repo / ".harness" / "manifest.json").exists())
+
+            repo2 = Path(tmp) / "repo-direct-write"
+            repo2.mkdir()
+            (repo2 / ".harness").symlink_to(outside)
+            written, err = write_init_files(repo2, [(".harness/manifest.json", "{}\n")])
+            self.assertEqual(written, [])
+            self.assertIsNotNone(err)
+            assert err is not None
+            self.assertEqual(err.code, "INIT_WRITE_FAILED")
+            self.assertFalse((outside / "manifest.json").exists())
+
+            root_fd = os.open(repo2.resolve(), _DIR_FLAGS)
+            try:
+                with self.assertRaises(OSError):
+                    _write_exclusive_under_root_fd(root_fd, ".harness/manifest.json", "{}\n")
+            finally:
+                os.close(root_fd)
+            self.assertFalse((outside / "manifest.json").exists())
+
+    def test_symlink_loop_repo_path_exits_2_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            loop_a = Path(tmp) / "loop_a"
+            loop_b = Path(tmp) / "loop_b"
+            loop_a.symlink_to(loop_b)
+            loop_b.symlink_to(loop_a)
+
+            for cmd in ("doctor", "init"):
+                extra = ["--languages", "py"] if cmd == "init" else []
+                proc = _run_cli(cmd, "--repo", str(loop_a), *extra, "--json")
+                self.assertEqual(proc.returncode, 2, msg=f"{cmd}: {proc.stdout} {proc.stderr}")
+                payload = json.loads(proc.stdout)
+                self.assertEqual(payload["status"], "PROTOCOL_ERROR")
+                self.assertEqual(payload["findings"][0]["code"], "PROTO_GIT_MISSING")
 
     def test_init_rejects_bad_gate_quotes_and_single_unit_roots(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
