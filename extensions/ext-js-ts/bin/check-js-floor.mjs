@@ -10,7 +10,7 @@ import {
   resolveBaseRef,
   runGit
 } from '../lib/common.mjs';
-import { JS_CODE_FILE_RE, JS_TEST_FILE_RE, countJsAssertionsInLine, parseJsDiff } from '../lib/parsers.mjs';
+import { JS_CODE_FILE_RE, JS_TEST_FILE_RE, countJsAssertionsInSource, parseJsDiff } from '../lib/parsers.mjs';
 
 const TOOL = 'ext-js-ts/check-js-floor';
 
@@ -50,16 +50,9 @@ function main() {
     );
   }
 
-  const { entries, hunks } = parseJsDiff(diffRes.stdout);
+  const { entries, hunks, renames } = parseJsDiff(diffRes.stdout);
   const findings = [];
-  const testStats = new Map();
-
-  function getStats(file) {
-    if (!testStats.has(file)) {
-      testStats.set(file, { added: 0, removed: 0 });
-    }
-    return testStats.get(file);
-  }
+  const touchedTestFiles = new Set();
 
   const seenEmptyCatchFiles = new Set();
   for (const hunk of hunks) {
@@ -128,6 +121,7 @@ function main() {
         );
       }
       if (JS_TEST_FILE_RE.test(entry.file)) {
+        touchedTestFiles.add(entry.file);
         if (SKIP_ONLY_RE.test(entry.text)) {
           findings.push(
             makeFinding(
@@ -142,21 +136,24 @@ function main() {
             )
           );
         }
-        const addedAssertions = countJsAssertionsInLine(entry.text);
-        if (addedAssertions > 0) {
-          getStats(entry.file).added += addedAssertions;
-        }
       }
     } else if (entry.kind === 'removed' && JS_TEST_FILE_RE.test(entry.file)) {
-      const removedAssertions = countJsAssertionsInLine(entry.text);
-      if (removedAssertions > 0) {
-        getStats(entry.file).removed += removedAssertions;
-      }
+      touchedTestFiles.add(entry.file);
     }
   }
 
-  for (const [file, stats] of testStats.entries()) {
-    if (stats.removed > stats.added) {
+  // Compare full before/after assertion counts on touched test files so comments, strings, and line wraps do not skew results.
+  const renameSources = new Set(renames.values());
+  for (const file of touchedTestFiles) {
+    if (renameSources.has(file)) {
+      continue;
+    }
+    const oldFile = renames.get(file) ?? file;
+    const baseRes = runGit(repoRoot, ['show', `${baseRef}:${oldFile}`]);
+    const beforeCount = baseRes.ok ? countJsAssertionsInSource(baseRes.stdout) : 0;
+    const afterText = readTextWithinRepo(repoRoot, file);
+    const afterCount = afterText !== null ? countJsAssertionsInSource(afterText) : 0;
+    if (afterCount < beforeCount) {
       findings.push(
         makeFinding(
           'JS_ASSERTION_DROPPED',
@@ -164,7 +161,7 @@ function main() {
           'A',
           file,
           1,
-          `Net test assertions decreased in '${file}' (added ${stats.added} < removed ${stats.removed})`,
+          `Net test assertions decreased in '${file}' (after ${afterCount} < before ${beforeCount})`,
           'Restore assertions or stop and obtain explicit human approval for a feature removal',
           'STOP_AND_ASK_HUMAN'
         )

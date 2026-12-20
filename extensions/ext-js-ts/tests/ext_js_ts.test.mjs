@@ -7,9 +7,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { safeResolveWithin } from '../lib/common.mjs';
+import { pathToFileURL } from 'node:url';
 import {
   buildEslintFlatConfig,
   countJsAssertionsInLine,
+  countJsAssertionsInSource,
   extractEslintConcreteUnits,
   parseCoverageSummary,
   parseLcov,
@@ -87,9 +89,20 @@ test('LCOV and coverage-summary parsers validate integrity strictly', () => {
   assert.ok(parseCoverageSummary({ total: { lines: { total: 0, covered: 0 } } }).error);
 });
 
-test('countJsAssertionsInLine counts multiple calls and ignores comments', () => {
+test('countJsAssertionsInLine and countJsAssertionsInSource ignore comments and strings', () => {
   assert.equal(countJsAssertionsInLine('expect(a).toBe(1); expect(b).toBe(2); // expect(c)'), 2);
   assert.equal(countJsAssertionsInLine('// assert.equal(1, 1)'), 0);
+  const src = [
+    '/* multi-line comment',
+    '   expect(fake).toBe(0);',
+    '   assert.equal(1, 2);',
+    '*/',
+    'const msg = "expect(notAnAssertion)";',
+    'const tpl = `assert(alsoFake)`;',
+    'expect(real).toBe(1);',
+    'assert.equal(2, 2);'
+  ].join('\n');
+  assert.equal(countJsAssertionsInSource(src), 2);
 });
 
 test('buildEslintFlatConfig supports single and mixed workspace capabilities', () => {
@@ -118,12 +131,28 @@ test('buildEslintFlatConfig supports single and mixed workspace capabilities', (
   assert.ok(wsRes.code.includes('"jsx-a11y/alt-text": "error"'));
 });
 
-test('generated ESLint config is directly checked by check-js-ghost-config', () => {
+test('generated ESLint config factory binds jsx-a11y plugin only when passed and works with ghost-config', async () => {
   const dir = makeTempDir();
   try {
     fs.cpSync(path.join(EXAMPLES_DIR, 'workspace-mix'), dir, { recursive: true });
+    const genPath = path.join(dir, 'eslint.config.mjs');
     const gen = runTool('generate-eslint-rules.mjs', ['--repo', dir, '--out', 'eslint.config.mjs', '--json']);
     assert.equal(gen.status, 0, gen.stdout);
+
+    const mod = await import(`${pathToFileURL(genPath).href}?t=${Date.now()}`);
+    assert.ok(Array.isArray(mod.default));
+    for (const block of mod.default) {
+      assert.equal(block.plugins, undefined);
+      assert.equal(block.rules['jsx-a11y/alt-text'], undefined);
+    }
+    const fakePlugin = { rules: {} };
+    const withA11y = mod.createExtJsTsConfig({ jsxA11yPlugin: fakePlugin });
+    const uiBlock = withA11y.find((b) => b.name.endsWith('/ui'));
+    const coreBlock = withA11y.find((b) => b.name.endsWith('/core'));
+    assert.equal(uiBlock.plugins['jsx-a11y'], fakePlugin);
+    assert.equal(uiBlock.rules['jsx-a11y/alt-text'], 'error');
+    assert.equal(coreBlock.plugins, undefined);
+
     const okRes = runTool('check-js-ghost-config.mjs', ['--repo', dir, '--json']);
     assert.equal(okRes.status, 0, okRes.stdout);
 
@@ -206,6 +235,16 @@ test('check-js-floor detects dropped assertions, skip/only, multiline empty catc
     const delCatchRes = runTool('check-js-floor.mjs', ['--repo', dir, '--json']);
     assert.equal(delCatchRes.status, 1, delCatchRes.stdout);
     assert.ok(new Set(JSON.parse(delCatchRes.stdout).findings.map((f) => f.code)).has('JS_EMPTY_CATCH'));
+
+    // Refactoring line wrap / merging assertions without net loss must pass.
+    git(dir, ['checkout', '--', '.']);
+    fs.writeFileSync(
+      path.join(dir, 'tests/index.test.ts'),
+      `import assert from 'node:assert/strict';\nimport { greet } from '../src/index.ts';\nassert.equal(\n  greet('world'),\n  'hello world'\n);\n`,
+      'utf8'
+    );
+    const wrapRes = runTool('check-js-floor.mjs', ['--repo', dir, '--json']);
+    assert.equal(wrapRes.status, 0, wrapRes.stdout);
 
     // Full test file deletion also triggers JS_ASSERTION_DROPPED.
     git(dir, ['checkout', '--', '.']);
