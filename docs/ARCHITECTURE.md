@@ -31,18 +31,22 @@ arch-harness/
 ├── pyproject.toml                 # requires-python >= 3.10，零三方依赖
 ├── src/
 │   └── arch_harness/
-│       ├── core/                  # 【纯判定核】0 subprocess / 0 写盘 / 0 Path.resolve()
-│       │   ├── manifest.py        # Schema v1 强校验与纯词法相对路径校验
-│       │   ├── floor_rules.py     # diff 解析/字段级 manifest 权限/6 语言压制/密钥脱敏
-│       │   ├── structure_rules.py # 文档预算/断链/新单元/幽灵单元/死豁免/门禁晋级
-│       │   ├── gate_policy.py     # 0/1/2/77 退出码裁决与多门禁聚合纯函数
-│       │   └── report.py          # 4 态 JSON/文本渲染与唯一诊断码真值表
-│       ├── adapters/              # 【薄 I/O 适配壳】仅封装外部世界读写
-│       │   ├── git_diff.py        # 调用 git diff --unified=0 --find-renames 与基线选择
-│       │   ├── fs_scan.py         # Path.resolve()+is_relative_to 防 symlink 越界、扫描与有效行数
-│       │   └── runner.py          # 安全子进程执行（argv/sh -c + timeout + killpg）
-│       └── cli/                   # 【薄命令行入口】共享前置预检 + 组装 core/adapters
-│           └── main.py            # 子命令：doctor / floor / structure / gate
+│       │   ├── core/                  # 【纯判定核】0 subprocess / 0 写盘 / 0 Path.resolve()
+│       │   │   ├── manifest.py        # Schema v1 强校验与纯词法相对路径校验
+│       │   │   ├── floor_rules.py     # diff 解析/字段级 manifest 权限/6 语言压制/密钥脱敏
+│       │   │   ├── structure_rules.py # 文档预算/断链/新单元/幽灵单元/死豁免/门禁晋级
+│       │   │   ├── gate_policy.py     # 0/1/2/77 退出码裁决与多门禁聚合纯函数
+│       │   │   ├── init_rules.py      # M3a init 参数校验、模板与自检纯函数
+│       │   │   ├── check_policy.py    # M3a check 多步聚合纯函数
+│       │   │   ├── evolve_rules.py    # M3a evolve 只读提案与预警纯函数
+│       │   │   └── report.py          # 4 态 JSON/文本渲染与唯一诊断码真值表
+│       │   ├── adapters/              # 【薄 I/O 适配壳】仅封装外部世界读写
+│       │   │   ├── git_diff.py        # 调用 git diff --unified=0 --find-renames 与基线选择
+│       │   │   ├── fs_scan.py         # Path.resolve()+is_relative_to 防 symlink 越界、扫描与有效行数
+│       │   │   ├── fs_write.py        # M3a 安全探测与独占写盘（拒 symlink 逃逸与覆盖）
+│       │   │   └── runner.py          # 安全子进程执行（argv/sh -c + timeout + killpg）
+│       │   └── cli/                   # 【薄命令行入口】共享前置预检 + 组装 core/adapters
+│       │       └── main.py            # 子命令：doctor / floor / structure / gate / init / check / evolve
 ├── extensions/                    # 第 3 层扩展槽位规范（M2 实装 ext-js-ts/）
 │   └── EXTENSION-PORT.md
 └── tests/                         # 正反双链路单测 + 异常 manifest + 纯 PHP 夹具
@@ -133,6 +137,11 @@ flowchart LR
    - `status == "enabled"`：`0 -> PASS`、**`77 -> GAT_UNEXPECTED_NA (FAIL)`**、超时 -> `GAT_CMD_TIMEOUT`、其他非零 -> `GAT_CMD_FAILED`。
 3. 聚合：任一 `FAIL` → `FAIL (1)`；否则全为 `SKIPPED` 且数量 > 0 → `SKIPPED (0)`；否则 `PASS (0)`。
 4. **安全执行契约**：`command` 支持 `string[]`（argv 直传，推荐）或 `string`（经 `/bin/sh -c`）；`cwd` 锚定 `repo_root.resolve()`；`start_new_session=True` 独立进程组，超时（默认 120s）依次发 `SIGTERM`/`SIGKILL`（`killpg`）清理整个进程组。
+
+### 4.6 M3a 轻量工作流子命令（`init` / `check` / `evolve`）
+- **`init`**：共用环境预检（Python >= 3.10 + `git`），生成最小 Schema v1 `.harness/manifest.json` 并经 `parse_manifest` 自检；`adapters/fs_write.py` 逐段拒绝 symlink 与越界路径，全量预检后以 `"x"` 模式独占写盘；目标已存在报 `INIT_TARGET_EXISTS (1)`（`--dry-run` 亦不假绿）；
+- **`check`**：前置一次性校验全部参数（`--today`、`--timeout`、`--only`、`--base`、`--skip-gates` 互斥），按 `doctor → structure → floor → gate` 顺序执行并经 `core/check_policy.py` 以 `PROTOCOL_ERROR (2) > FAIL (1) > PASS (0)` 聚合；
+- **`evolve`**：严格只读，复用 `scan_structure` 与 `evaluate_structure`，经 `core/evolve_rules.py` 生成结构化 `required`（阻断）与 `advisory`（临期豁免与文档预算压力）提案，绝不提供自动改盘开关。
 
 ---
 

@@ -1,4 +1,4 @@
-"""Thin CLI entrypoint for `arch-harness` (doctor / floor / structure / gate)."""
+"""Thin CLI entrypoint for `arch-harness` (doctor / floor / structure / gate / init / check / evolve)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,18 @@ from pathlib import Path
 from typing import Sequence
 
 from arch_harness.adapters.fs_scan import read_manifest_raw, scan_structure
+from arch_harness.adapters.fs_write import probe_init_workspace, write_init_files
 from arch_harness.adapters.git_diff import check_git_available, collect_git_diff, resolve_default_base
 from arch_harness.adapters.runner import run_gate_command
+from arch_harness.core.check_policy import StepOutcome, aggregate_check
+from arch_harness.core.evolve_rules import evaluate_evolve
 from arch_harness.core.floor_rules import evaluate_floor
 from arch_harness.core.gate_policy import GateRunInput, evaluate_gates
+from arch_harness.core.init_rules import (
+    DEFAULT_WORKSPACE_UNIT_ROOTS,
+    InitRequest,
+    build_init_plan,
+)
 from arch_harness.core.manifest import MANIFEST_REL_PATH, Manifest, parse_iso_date, parse_manifest
 from arch_harness.core.report import Report, build_report, make_finding, render_json, render_text
 from arch_harness.core.structure_rules import evaluate_structure
@@ -38,12 +46,11 @@ def _protocol_error(tool: str, code: str, file: str, message: str, fix_hint: str
     )
 
 
-def run_preflight(repo_arg: str, tool: str) -> tuple[Path, Manifest | None, Report | None]:
-    """Shared Fail-Closed preflight executed by doctor, floor, structure, and gate."""
+def run_env_preflight(repo_arg: str, tool: str) -> tuple[Path, Report | None]:
+    """Validate Python >= 3.10, git availability, and target repository directory."""
     if sys.version_info < (3, 10):
         return (
             Path(repo_arg),
-            None,
             _protocol_error(
                 tool,
                 "PROTO_PYTHON_TOO_OLD",
@@ -58,7 +65,6 @@ def run_preflight(repo_arg: str, tool: str) -> tuple[Path, Manifest | None, Repo
     if not git_ok:
         return (
             repo_root,
-            None,
             _protocol_error(
                 tool,
                 "PROTO_GIT_MISSING",
@@ -67,6 +73,14 @@ def run_preflight(repo_arg: str, tool: str) -> tuple[Path, Manifest | None, Repo
                 "Ensure git is installed and --repo points to a valid git repository",
             ),
         )
+    return repo_root, None
+
+
+def run_preflight(repo_arg: str, tool: str) -> tuple[Path, Manifest | None, Report | None]:
+    """Shared Fail-Closed preflight executed by doctor, floor, structure, gate, check, and evolve."""
+    repo_root, env_err = run_env_preflight(repo_arg, tool)
+    if env_err is not None:
+        return repo_root, None, env_err
 
     exists, raw_data, read_err = read_manifest_raw(repo_root)
     if not exists:
@@ -176,33 +190,27 @@ def _cmd_structure(args: argparse.Namespace) -> int:
     return _emit(report, as_json=args.json)
 
 
-def _cmd_gate(args: argparse.Namespace) -> int:
-    repo_root, manifest, err_report = run_preflight(args.repo, "gate")
-    if err_report is not None or manifest is None:
-        assert err_report is not None
-        return _emit(err_report, as_json=args.json)
+def _split_csv_flags(values: Sequence[str] | None) -> tuple[str, ...]:
+    if not values:
+        return ()
+    items: list[str] = []
+    for raw in values:
+        for part in raw.split(","):
+            cleaned = part.strip()
+            if cleaned:
+                items.append(cleaned)
+    return tuple(items)
 
-    if not math.isfinite(args.timeout) or args.timeout <= 0:
-        report = _protocol_error(
-            "gate",
-            "PROTO_MANIFEST_INVALID",
-            ".",
-            f"Invalid --timeout value {args.timeout}: must be a finite positive number",
-            "Pass a finite positive number of seconds to --timeout",
-        )
-        return _emit(report, as_json=args.json)
 
-    if args.only is not None:
-        if args.only not in manifest.gates:
-            report = _protocol_error(
-                "gate",
-                "GAT_UNKNOWN_GATE",
-                MANIFEST_REL_PATH,
-                f"Gate '{args.only}' is not defined in {MANIFEST_REL_PATH}",
-                f"Check gates keys in {MANIFEST_REL_PATH} and pass an existing name to --only",
-            )
-            return _emit(report, as_json=args.json)
-        selected = [manifest.gates[args.only]]
+def _execute_gates(
+    repo_root: Path,
+    manifest: Manifest,
+    *,
+    only: str | None,
+    timeout: float,
+) -> tuple[str, int, int, list[dict[str, object]], list]:
+    if only is not None:
+        selected = [manifest.gates[only]]
     else:
         selected = list(manifest.gates.values())
 
@@ -224,7 +232,7 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         exit_code, timed_out, duration_ms, _, _ = run_gate_command(
             gate.command,
             cwd=repo_root,
-            timeout_sec=float(args.timeout),
+            timeout_sec=float(timeout),
         )
         run_inputs.append(
             GateRunInput(
@@ -236,8 +244,41 @@ def _cmd_gate(args: argparse.Namespace) -> int:
                 duration_ms=duration_ms,
             )
         )
+    return evaluate_gates(run_inputs)
 
-    status, exit_code, skipped, gate_records, findings = evaluate_gates(run_inputs)
+
+def _cmd_gate(args: argparse.Namespace) -> int:
+    repo_root, manifest, err_report = run_preflight(args.repo, "gate")
+    if err_report is not None or manifest is None:
+        assert err_report is not None
+        return _emit(err_report, as_json=args.json)
+
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        report = _protocol_error(
+            "gate",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            f"Invalid --timeout value {args.timeout}: must be a finite positive number",
+            "Pass a finite positive number of seconds to --timeout",
+        )
+        return _emit(report, as_json=args.json)
+
+    if args.only is not None and args.only not in manifest.gates:
+        report = _protocol_error(
+            "gate",
+            "GAT_UNKNOWN_GATE",
+            MANIFEST_REL_PATH,
+            f"Gate '{args.only}' is not defined in {MANIFEST_REL_PATH}",
+            f"Check gates keys in {MANIFEST_REL_PATH} and pass an existing name to --only",
+        )
+        return _emit(report, as_json=args.json)
+
+    status, exit_code, skipped, gate_records, findings = _execute_gates(
+        repo_root,
+        manifest,
+        only=args.only,
+        timeout=float(args.timeout),
+    )
     report = build_report(
         "gate",
         findings,
@@ -246,6 +287,250 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         skipped=skipped,
         gates=gate_records,
     )
+    return _emit(report, as_json=args.json)
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    repo_root, env_err = run_env_preflight(args.repo, "init")
+    if env_err is not None:
+        return _emit(env_err, as_json=args.json)
+
+    unit_roots = _split_csv_flags(args.unit_roots)
+    probe_roots = unit_roots if unit_roots else DEFAULT_WORKSPACE_UNIT_ROOTS
+    probe = probe_init_workspace(repo_root, args.shape, probe_roots)
+
+    req = InitRequest(
+        repo_name=repo_root.name or "root",
+        repo_shape=args.shape,
+        blueprint=args.blueprint,
+        languages=_split_csv_flags(args.languages),
+        unit_roots=unit_roots,
+        explicit_units=tuple(args.unit or ()),
+        capabilities=_split_csv_flags(args.capability),
+        rule_key=args.rule_key,
+        gate_specs=tuple(args.gate or ()),
+        deferred_gate_specs=tuple(args.deferred_gate or ()),
+        with_docs=bool(args.with_docs),
+        dry_run=bool(args.dry_run),
+    )
+    plan, plan_err = build_init_plan(req, probe)
+    if plan_err is not None or plan is None:
+        assert plan_err is not None
+        return _emit(plan_err, as_json=args.json)
+
+    if args.dry_run:
+        report = build_report(
+            "init",
+            [],
+            status="PASS",
+            exit_code=0,
+            planned_files=plan.planned_files,
+        )
+        return _emit(report, as_json=args.json, notes=("Dry-run mode: no files were written.",))
+
+    written, write_err = write_init_files(repo_root, plan.files_to_write)
+    written_by_path = {item["path"]: item for item in written}
+    final_planned = [
+        written_by_path.get(item["path"], item)
+        for item in plan.planned_files
+    ]
+    if write_err is not None:
+        report = build_report(
+            "init",
+            [write_err],
+            status="FAIL",
+            exit_code=1,
+            planned_files=final_planned,
+        )
+        return _emit(report, as_json=args.json)
+
+    report = build_report(
+        "init",
+        [],
+        status="PASS",
+        exit_code=0,
+        planned_files=final_planned,
+    )
+    return _emit(report, as_json=args.json)
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    repo_root, manifest, err_report = run_preflight(args.repo, "check")
+    if err_report is not None or manifest is None:
+        assert err_report is not None
+        return _emit(err_report, as_json=args.json)
+
+    if args.today is not None:
+        today, derr = parse_iso_date(args.today)
+        if derr is not None or today is None:
+            report = _protocol_error(
+                "check",
+                "PROTO_MANIFEST_INVALID",
+                ".",
+                f"Invalid --today value {args.today!r}: {derr}",
+                "Pass a valid calendar date formatted as YYYY-MM-DD to --today",
+            )
+            return _emit(report, as_json=args.json)
+    else:
+        today = datetime.date.today()
+
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        report = _protocol_error(
+            "check",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            f"Invalid --timeout value {args.timeout}: must be a finite positive number",
+            "Pass a finite positive number of seconds to --timeout",
+        )
+        return _emit(report, as_json=args.json)
+
+    if args.skip_gates and args.only is not None:
+        report = _protocol_error(
+            "check",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            "Options --skip-gates and --only cannot be used together",
+            "Remove either --skip-gates or --only and retry arch-harness check",
+        )
+        return _emit(report, as_json=args.json)
+
+    if args.only is not None and args.only not in manifest.gates:
+        report = _protocol_error(
+            "check",
+            "GAT_UNKNOWN_GATE",
+            MANIFEST_REL_PATH,
+            f"Gate '{args.only}' is not defined in {MANIFEST_REL_PATH}",
+            f"Check gates keys in {MANIFEST_REL_PATH} and pass an existing name to --only",
+        )
+        return _emit(report, as_json=args.json)
+
+    base_ref, base_err = resolve_default_base(repo_root, args.base)
+    if base_err is not None or base_ref is None:
+        report = _protocol_error(
+            "check",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            base_err or "Failed to resolve git base ref",
+            "Pass a valid git commit, branch, or tag to --base",
+        )
+        return _emit(report, as_json=args.json)
+
+    diff_data, base_manifest, curr_manifest, diff_err = collect_git_diff(repo_root, base_ref)
+    if diff_err is not None:
+        report = _protocol_error(
+            "check",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            diff_err,
+            "Ensure git diff can run cleanly against the specified --base ref",
+        )
+        return _emit(report, as_json=args.json)
+
+    outcomes: list[StepOutcome] = [
+        StepOutcome(step="doctor", status="PASS", exit_code=0),
+    ]
+
+    snapshot = scan_structure(repo_root, manifest)
+    structure_findings = evaluate_structure(manifest, snapshot, today=today)
+    structure_report = build_report("structure", structure_findings)
+    outcomes.append(
+        StepOutcome(
+            step="structure",
+            status=structure_report.status,
+            exit_code=structure_report.exit_code,
+            findings=structure_report.findings,
+        )
+    )
+
+    floor_findings = evaluate_floor(
+        manifest,
+        diff_data,
+        base_manifest_raw=base_manifest,
+        current_manifest_raw=curr_manifest,
+    )
+    floor_report = build_report("floor", floor_findings)
+    outcomes.append(
+        StepOutcome(
+            step="floor",
+            status=floor_report.status,
+            exit_code=floor_report.exit_code,
+            findings=floor_report.findings,
+        )
+    )
+
+    notes: tuple[str, ...] = ()
+    if args.skip_gates:
+        outcomes.append(
+            StepOutcome(
+                step="gate",
+                status="SKIPPED",
+                exit_code=0,
+                unverified=("gates skipped via --skip-gates",),
+            )
+        )
+    else:
+        g_status, g_exit, g_skipped, g_records, g_findings = _execute_gates(
+            repo_root,
+            manifest,
+            only=args.only,
+            timeout=float(args.timeout),
+        )
+        outcomes.append(
+            StepOutcome(
+                step="gate",
+                status=g_status,
+                exit_code=g_exit,
+                findings=tuple(g_findings),
+                skipped=g_skipped,
+                gates=tuple(g_records),
+            )
+        )
+        notes = (SECURITY_NOTE,)
+
+    report = aggregate_check(outcomes)
+    return _emit(report, as_json=args.json, notes=notes)
+
+
+def _cmd_evolve(args: argparse.Namespace) -> int:
+    repo_root, manifest, err_report = run_preflight(args.repo, "evolve")
+    if err_report is not None or manifest is None:
+        assert err_report is not None
+        return _emit(err_report, as_json=args.json)
+
+    if args.today is not None:
+        today, derr = parse_iso_date(args.today)
+        if derr is not None or today is None:
+            report = _protocol_error(
+                "evolve",
+                "PROTO_MANIFEST_INVALID",
+                ".",
+                f"Invalid --today value {args.today!r}: {derr}",
+                "Pass a valid calendar date formatted as YYYY-MM-DD to --today",
+            )
+            return _emit(report, as_json=args.json)
+    else:
+        today = datetime.date.today()
+
+    if args.expiring_within < 0:
+        report = _protocol_error(
+            "evolve",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            f"Invalid --expiring-within value {args.expiring_within}: must be >= 0",
+            "Pass a non-negative integer number of days to --expiring-within",
+        )
+        return _emit(report, as_json=args.json)
+
+    snapshot = scan_structure(repo_root, manifest)
+    structure_findings = evaluate_structure(manifest, snapshot, today=today)
+    proposals = evaluate_evolve(
+        manifest,
+        snapshot,
+        structure_findings,
+        today=today,
+        expiring_within_days=args.expiring_within,
+    )
+    report = build_report("evolve", structure_findings, proposals=proposals)
     return _emit(report, as_json=args.json)
 
 
@@ -282,6 +567,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_gate.add_argument("--repo", default=".", help="Target repository path (default: '.').")
     p_gate.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
     p_gate.set_defaults(func=_cmd_gate)
+
+    p_init = subparsers.add_parser("init", help="Initialize a minimal Schema v1 .harness/manifest.json without overwriting.")
+    p_init.add_argument("--repo", default=".", help="Target repository path (default: '.').")
+    p_init.add_argument("--shape", default="single", choices=("single", "workspace"), help="Repository shape (default: single).")
+    p_init.add_argument("--blueprint", default="contract-core", help="Architecture blueprint (default: contract-core).")
+    p_init.add_argument("--languages", action="append", required=True, help="Comma-separated or repeatable language codes.")
+    p_init.add_argument("--unit-roots", action="append", default=None, help="Safe POSIX unitRoots (workspace only).")
+    p_init.add_argument("--unit", action="append", default=None, help="Explicit unit path (repeatable, workspace only).")
+    p_init.add_argument("--capability", action="append", default=None, help="Unit capability tag (comma-separated or repeatable).")
+    p_init.add_argument("--rule-key", default=None, help="Explicit ruleKey (single-unit initialization only).")
+    p_init.add_argument("--gate", action="append", default=None, help="Enabled gate NAME=COMMAND (repeatable).")
+    p_init.add_argument("--deferred-gate", action="append", default=None, help="Deferred gate NAME or NAME=MODULE_ID (repeatable).")
+    p_init.add_argument("--with-docs", action="store_true", help="Create minimal AGENTS.md and CONSTRAINTS.md if missing.")
+    p_init.add_argument("--dry-run", action="store_true", help="Validate and preview planned files without writing.")
+    p_init.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
+    p_init.set_defaults(func=_cmd_init)
+
+    p_check = subparsers.add_parser("check", help="Run doctor, structure, floor, and gate checks in one aggregated report.")
+    p_check.add_argument("--repo", default=".", help="Target repository path (default: '.').")
+    p_check.add_argument("--base", default=None, help="Git base ref to diff against.")
+    p_check.add_argument("--today", default=None, help="Override today's date (YYYY-MM-DD) for deterministic checks.")
+    p_check.add_argument("--only", default=None, help="Run only the named gate.")
+    p_check.add_argument("--timeout", type=float, default=120.0, help="Per-gate timeout in seconds (default: 120).")
+    p_check.add_argument("--skip-gates", action="store_true", help="Skip gate execution and record it in unverified.")
+    p_check.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
+    p_check.set_defaults(func=_cmd_check)
+
+    p_evolve = subparsers.add_parser("evolve", help="Emit strictly read-only harness evolution proposals.")
+    p_evolve.add_argument("--repo", default=".", help="Target repository path (default: '.').")
+    p_evolve.add_argument("--today", default=None, help="Override today's date (YYYY-MM-DD) for deterministic checks.")
+    p_evolve.add_argument("--expiring-within", type=int, default=14, help="Days ahead to warn about expiring exemptions (default: 14).")
+    p_evolve.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
+    p_evolve.set_defaults(func=_cmd_evolve)
 
     return parser
 

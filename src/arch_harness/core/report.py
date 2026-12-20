@@ -38,6 +38,8 @@ DIAGNOSTIC_SPECS: dict[str, tuple[str, str, str]] = {
     "GAT_UNEXPECTED_NA": ("blocking", "B", "PLAN_UPDATE"),
     "GAT_CMD_FAILED": ("blocking", "C", "AUTO_FIXABLE"),
     "GAT_CMD_TIMEOUT": ("blocking", "C", "AUTO_FIXABLE"),
+    "INIT_TARGET_EXISTS": ("blocking", "B", "PLAN_UPDATE"),
+    "INIT_WRITE_FAILED": ("blocking", "A", "STOP_AND_ASK_HUMAN"),
 }
 
 
@@ -75,6 +77,9 @@ class Report:
     summary: dict[str, int]
     unverified: tuple[str, ...] = field(default_factory=tuple)
     gates: tuple[dict[str, Any], ...] | None = None
+    steps: tuple[dict[str, Any], ...] | None = None
+    proposals: tuple[dict[str, Any], ...] | None = None
+    planned_files: tuple[dict[str, Any], ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -88,6 +93,12 @@ class Report:
         }
         if self.gates is not None:
             payload["gates"] = [dict(item) for item in self.gates]
+        if self.steps is not None:
+            payload["steps"] = [dict(item) for item in self.steps]
+        if self.proposals is not None:
+            payload["proposals"] = [dict(item) for item in self.proposals]
+        if self.planned_files is not None:
+            payload["plannedFiles"] = [dict(item) for item in self.planned_files]
         return payload
 
 
@@ -136,6 +147,9 @@ def build_report(
     skipped: int = 0,
     unverified: list[str] | tuple[str, ...] = (),
     gates: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    steps: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    proposals: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    planned_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
 ) -> Report:
     """Build a normalized 4-state report from findings."""
     blocking = sum(1 for item in findings if item.severity == "blocking")
@@ -165,6 +179,9 @@ def build_report(
         summary=summary,
         unverified=tuple(unverified),
         gates=tuple(gates) if gates is not None else None,
+        steps=tuple(steps) if steps is not None else None,
+        proposals=tuple(proposals) if proposals is not None else None,
+        planned_files=tuple(planned_files) if planned_files is not None else None,
     )
 
 
@@ -179,10 +196,26 @@ def render_text(report: Report, *, notes: tuple[str, ...] = ()) -> str:
         f"[{report.tool}] status={report.status} exitCode={report.exit_code} "
         f"blocking={report.summary['blocking']} warn={report.summary['warn']} skipped={report.summary['skipped']}"
     ]
+    if report.steps is not None:
+        for step in report.steps:
+            lines.append(
+                f"  - step {step['step']}: {step['status']} "
+                f"(exitCode={step['exitCode']}, blocking={step['blocking']}, "
+                f"warn={step['warn']}, skipped={step['skipped']})"
+            )
+    if report.planned_files is not None:
+        for item in report.planned_files:
+            lines.append(f"  - file {item['path']}: {item['status']}")
     if report.gates is not None:
         for gate in report.gates:
             detail = f" ({gate['exitCode']})" if gate.get("exitCode") is not None else ""
             lines.append(f"  - gate {gate['name']}: {gate['status']}{detail}")
+    if report.proposals is not None:
+        for prop in report.proposals:
+            lines.append(
+                f"  [{prop['priority']}][tier:{prop['tier']}][{prop['action']}] "
+                f"{prop['kind']} {prop['target']} - {prop['summary']}"
+            )
     for item in report.findings:
         lines.append(
             f"  [{item.severity.upper()}][tier:{item.tier}][{item.action}] "
