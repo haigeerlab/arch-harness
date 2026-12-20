@@ -392,3 +392,86 @@ test('safeResolveWithin blocks traversal, existing symlinks, parent symlinks, an
     fs.rmSync(outside, { recursive: true, force: true });
   }
 });
+
+test('generate-eslint-rules blocks sibling app relative imports and deep relative src imports', () => {
+  const dir = makeTempDir();
+  try {
+    const manifestPath = path.join(dir, '.harness', 'manifest.json');
+    fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        repoShape: 'workspace',
+        blueprint: 'slgh',
+        languages: ['ts'],
+        unitRoots: ['packages/*', 'apps/*'],
+        protectedPaths: ['CONSTRAINTS.md'],
+        units: [
+          { path: 'packages/utils', capabilities: ['pure-ts'], ruleKey: 'utils' },
+          { path: 'apps/web', capabilities: ['react-spa'], ruleKey: 'web' },
+          { path: 'apps/admin', capabilities: ['react-spa'], ruleKey: 'admin' }
+        ],
+        gates: {},
+        exemptions: []
+      }),
+      'utf8'
+    );
+    const res = runTool('generate-eslint-rules.mjs', ['--repo', dir, '--out', 'eslint.generated.mjs', '--json']);
+    assert.equal(res.status, 0, res.stdout);
+    const generated = fs.readFileSync(path.join(dir, 'eslint.generated.mjs'), 'utf8');
+    assert.ok(generated.includes('"../../admin/**"'));
+    assert.ok(generated.includes('"../admin/**"'));
+    assert.ok(generated.includes('"../../web/**"'));
+    assert.ok(generated.includes('"../../*/src/**"'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('check-coverage-ratchet ignores root config and generated files in changed-line denominator', () => {
+  const dir = makeTempDir();
+  try {
+    fs.mkdirSync(path.join(dir, '.harness'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.harness', 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        repoShape: 'workspace',
+        blueprint: 'slgh',
+        languages: ['ts'],
+        unitRoots: ['apps/*'],
+        protectedPaths: ['CONSTRAINTS.md'],
+        units: [{ path: 'apps/web', capabilities: ['react-spa'], ruleKey: 'web' }],
+        gates: {},
+        exemptions: []
+      }),
+      'utf8'
+    );
+    fs.mkdirSync(path.join(dir, 'apps/web/src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'apps/web/src/index.ts'), 'export const ok = 1;\n', 'utf8');
+    initGitRepo(dir);
+
+    // Modify registered source (covered) plus unexecuted root config and generated files.
+    fs.writeFileSync(path.join(dir, 'apps/web/src/index.ts'), 'export const ok = 1;\nexport const two = 2;\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'eslint.config.mjs'), 'export default [{ rules: { semi: "error" } }];\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'eslint.generated.mjs'), 'export const rules = [{ a: 1 }, { b: 2 }];\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'vitest.config.ts'), 'export const cfg = { test: true };\n', 'utf8');
+    fs.mkdirSync(path.join(dir, 'coverage'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'coverage/lcov.info'),
+      'TN:\nSF:apps/web/src/index.ts\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.coverage-baseline.json'),
+      JSON.stringify({ highWaterMarkPct: 100 }),
+      'utf8'
+    );
+    const res = runTool('check-coverage-ratchet.mjs', ['--repo', dir, '--json']);
+    assert.equal(res.status, 0, res.stdout);
+    assert.equal(JSON.parse(res.stdout).status, 'PASS');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

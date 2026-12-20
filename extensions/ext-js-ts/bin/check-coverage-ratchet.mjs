@@ -6,6 +6,7 @@ import {
   buildReport,
   emitReport,
   isFileWithinRepo,
+  loadManifestIfPresent,
   makeFinding,
   parseCliArgs,
   protocolErrorReport,
@@ -17,6 +18,15 @@ import {
 import { JS_CODE_FILE_RE, JS_TEST_FILE_RE, parseCoverageSummary, parseJsDiff, parseLcov } from '../lib/parsers.mjs';
 
 const TOOL = 'ext-js-ts/check-coverage-ratchet';
+const NON_SOURCE_CONFIG_RE =
+  /(?:^|\/)(?:(?:eslint|vitest|vite|jest|babel|postcss|tailwind|rollup|webpack|tsup|prettier|commitlint|playwright|lighthouse|next|nuxt|svelte|astro)\.config\.[cm]?[jt]s|[^/]+\.generated\.[cm]?[jt]s)$/;
+
+function isUnderRegisteredUnit(file, unitPrefixes) {
+  if (unitPrefixes === null) {
+    return true;
+  }
+  return unitPrefixes.some((prefix) => file === prefix || file.startsWith(`${prefix}/`));
+}
 
 function isSkippableCodeLine(raw) {
   const trimmed = raw.trim();
@@ -169,11 +179,30 @@ function main() {
         )
       );
     }
+    const manifestRes = loadManifestIfPresent(repoRoot);
+    let unitPrefixes = null;
+    if (
+      manifestRes.exists &&
+      !manifestRes.error &&
+      manifestRes.data &&
+      manifestRes.data.repoShape === 'workspace' &&
+      Array.isArray(manifestRes.data.units) &&
+      manifestRes.data.units.length > 0
+    ) {
+      unitPrefixes = manifestRes.data.units
+        .map((u) => (typeof u?.path === 'string' ? u.path.replace(/\/+$/, '') : ''))
+        .filter((p) => p && p !== '.');
+    }
     const { changedLines } = parseJsDiff(diffRes.stdout);
     let changedExec = 0;
     let changedHit = 0;
     for (const [file, lineSet] of changedLines.entries()) {
-      if (!JS_CODE_FILE_RE.test(file) || JS_TEST_FILE_RE.test(file)) {
+      if (
+        !JS_CODE_FILE_RE.test(file) ||
+        JS_TEST_FILE_RE.test(file) ||
+        NON_SOURCE_CONFIG_RE.test(file) ||
+        !isUnderRegisteredUnit(file, unitPrefixes)
+      ) {
         continue;
       }
       const info = lcovMap.get(file);

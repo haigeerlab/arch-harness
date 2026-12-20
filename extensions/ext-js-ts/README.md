@@ -18,10 +18,12 @@
 
 | 工具 | 核心职责 |
 |---|---|
-| `bin/generate-eslint-rules.mjs` | 基于 `.harness/manifest.json` 与 `capabilities.json` 生成确定性 ESLint 9 Flat Config；支持 `--check <file>` 漂移检测与 `--scope <@org>` |
+| `bin/generate-eslint-rules.mjs` | 基于 `.harness/manifest.json` 与 `capabilities.json` 生成确定性 ESLint 9 Flat Config；支持 `--check <file>` 漂移检测与 `--scope <@org>`；对多 `apps/*` 工作区显式生成兄弟应用相对路径禁令 |
 | `bin/check-js-floor.mjs` | JS/TS 语义级防偷懒：删断言（`JS_ASSERTION_DROPPED`）、`.skip`/`.only`（`JS_TEST_SKIP_OR_ONLY`）、跨行空 `catch {}`（`JS_EMPTY_CATCH`）、`Not implemented` 桩（`JS_UNIMPLEMENTED_STUB`） |
-| `bin/check-coverage-ratchet.mjs` | 支持 `lcov.info` 与 `coverage-summary.json`；变更行最低覆盖 + 高水位棘轮（默认只读，`--update-baseline` 显式抬升，`--deferred` 缺产物返 `77`） |
+| `bin/check-coverage-ratchet.mjs` | 支持 `lcov.info` 与 `coverage-summary.json`；变更行最低覆盖（自动排除工具配置文件与 `*.generated.*`，在 `workspace` 形态下限定在已登记 `units[]` 内）+ 高水位棘轮（默认只读，`--update-baseline` 显式抬升，`--deferred` 缺产物返 `77`） |
 | `bin/check-js-ghost-config.mjs` | 反检 `tsconfig.json` `references`、`pnpm-workspace.yaml`/`package.json` `workspaces`、`eslint.config.*` 具体单元幽灵配置，以及单元 `package.json` / 未知能力（支持 `--standalone`） |
+
+> **ESLint Flat Config 叠加提示**：ESLint 9 Flat Config 中后匹配 block 的 `no-restricted-imports` 会整条覆盖前块。使用 `createExtJsTsConfig()` 时，项目专属的额外包禁令请通过 `no-restricted-syntax`（匹配 `ImportDeclaration`）叠加，避免覆盖生成的跨应用/分层边界规则。
 
 ## 最小双样例
 
