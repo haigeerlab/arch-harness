@@ -242,6 +242,42 @@ function shouldKeepFinding(line, onlyLines) {
   return onlyLines.has(line);
 }
 
+const EVAL_DECL_PREFIX_RE =
+  /(?:^|[^\w$])(?:function[ \t]*\*?|async|static|get|set|public|private|protected|override)[ \t]+$/;
+const EVAL_METHOD_TAIL_RE = /^[ \t]*(?::[ \t]*[A-Za-z_$][\w$.<>[\]|&, \t]*)?[ \t]*\{/;
+const EVAL_ALLOWED_PREV_CHARS = new Set(['', '{', '}', ';', ',']);
+
+function isEvalDeclaration(codeOnly, matchIndex, openParenEnd) {
+  const before = codeOnly.slice(0, matchIndex);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const beforeOnLine = before.slice(lineStart);
+  if (!EVAL_DECL_PREFIX_RE.test(beforeOnLine)) {
+    const trimmedBefore = before.trimEnd();
+    const prevChar = trimmedBefore.length > 0 ? trimmedBefore[trimmedBefore.length - 1] : '';
+    if (!EVAL_ALLOWED_PREV_CHARS.has(prevChar)) {
+      return false;
+    }
+  }
+  let depth = 0;
+  let closeIdx = -1;
+  for (let i = openParenEnd - 1; i < codeOnly.length; i += 1) {
+    const ch = codeOnly[i];
+    if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        closeIdx = i;
+        break;
+      }
+    }
+  }
+  if (closeIdx === -1) {
+    return false;
+  }
+  return EVAL_METHOD_TAIL_RE.test(codeOnly.slice(closeIdx + 1));
+}
+
 function collectRegexHits(text, re, onMatch) {
   const cloned = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
   let match;
@@ -279,7 +315,10 @@ export function scanSourceSecurity(file, rawText, options = {}) {
   };
 
   for (const rule of DANGEROUS_EVAL_CODE_RES) {
-    collectRegexHits(codeOnly, rule.re, (_m, line) => {
+    collectRegexHits(codeOnly, rule.re, (m, line) => {
+      if (rule.label === 'eval()' && isEvalDeclaration(codeOnly, m.index, m.index + m[0].length)) {
+        return;
+      }
       pushUnique(
         'JS_SEC_DANGEROUS_EVAL',
         'blocking',
