@@ -237,7 +237,7 @@ export function parseCliArgs(argv, schema) {
       return { values: null, error: `Unexpected positional argument: ${token}` };
     }
     const name = token.slice(2);
-    if (!(name in schema)) {
+    if (!Object.hasOwn(schema, name)) {
       return { values: null, error: `Unknown option: --${name}` };
     }
     const spec = schema[name];
@@ -270,6 +270,118 @@ export function parseCliArgs(argv, schema) {
     }
   }
   return { values: result, error: null };
+}
+
+export function validateRepoDir(rawRepo) {
+  const repoRoot = path.resolve(rawRepo);
+  let stat;
+  try {
+    stat = fs.statSync(repoRoot);
+  } catch (err) {
+    return {
+      repoRoot: null,
+      error: `Repository path '${rawRepo}' is missing or unreadable: ${err ? err.message : 'unknown error'}`,
+      fixHint: 'Pass an existing readable repository directory to --repo'
+    };
+  }
+  if (!stat.isDirectory()) {
+    return {
+      repoRoot: null,
+      error: `Repository path '${rawRepo}' is not a directory`,
+      fixHint: 'Pass a directory path to --repo'
+    };
+  }
+  return { repoRoot, error: null, fixHint: null };
+}
+
+export function walkRepoEntries(repoRoot, startRel, options = {}) {
+  const skipDirs = options.skipDirs ?? null;
+  const skipPath = options.skipPath ?? null;
+  const matchFile = options.matchFile ?? null;
+  const onReadError = options.onReadError ?? null;
+  const onInspectError = options.onInspectError ?? null;
+  const onSymlinkEscape = options.onSymlinkEscape ?? null;
+  const onInRepoSymlink = options.onInRepoSymlink ?? null;
+  const sortEntries = options.sortEntries ?? false;
+  const useLstat = options.useLstat ?? false;
+  const allowMissingStart = options.allowMissingStart ?? false;
+  const collected = [];
+  const startAbs = safeResolveWithin(repoRoot, startRel);
+  if (startAbs === null || (allowMissingStart && !fs.existsSync(startAbs))) {
+    return collected;
+  }
+  const normStart = startRel.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '') || '.';
+  const visit = (absDir, relDir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(absDir, { withFileTypes: true });
+    } catch (err) {
+      if (onReadError) {
+        onReadError(relDir, err);
+      }
+      return;
+    }
+    if (sortEntries) {
+      entries.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    for (const entry of entries) {
+      const childRel = relDir === '.' ? entry.name : `${relDir}/${entry.name}`;
+      if (skipPath && skipPath(childRel, entry.name)) {
+        continue;
+      }
+      if (!useLstat) {
+        if (entry.isDirectory()) {
+          if (skipDirs && skipDirs.has(entry.name)) {
+            continue;
+          }
+          const childAbs = safeResolveWithin(repoRoot, childRel);
+          if (childAbs === null) {
+            continue;
+          }
+          visit(childAbs, childRel);
+        } else if (entry.isFile()) {
+          const childAbs = safeResolveWithin(repoRoot, childRel);
+          if (childAbs !== null && (!matchFile || matchFile(childRel))) {
+            collected.push({ relPath: childRel, absPath: childAbs });
+          }
+        }
+        continue;
+      }
+      const childAbs = path.join(repoRoot, childRel);
+      let lstat;
+      try {
+        lstat = fs.lstatSync(childAbs);
+      } catch (err) {
+        if (err && err.code === 'ENOENT') {
+          continue;
+        }
+        if (onInspectError) {
+          onInspectError(childRel, err);
+        }
+        continue;
+      }
+      if (lstat.isSymbolicLink()) {
+        if (safeResolveWithin(repoRoot, childRel) === null) {
+          if (onSymlinkEscape) {
+            onSymlinkEscape(childRel);
+          }
+        } else if (onInRepoSymlink) {
+          onInRepoSymlink(childRel);
+        }
+        continue;
+      }
+      if (lstat.isDirectory()) {
+        if (skipDirs && skipDirs.has(entry.name)) {
+          continue;
+        }
+        visit(childAbs, childRel);
+      } else if (lstat.isFile() && (!matchFile || matchFile(childRel))) {
+        collected.push({ relPath: childRel, absPath: childAbs });
+      }
+    }
+  };
+  visit(startAbs, normStart);
+  return collected;
 }
 
 export function runGit(repoRoot, args) {

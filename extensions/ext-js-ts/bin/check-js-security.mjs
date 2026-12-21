@@ -14,7 +14,9 @@ import {
   readTextWithinRepo,
   resolveBaseRef,
   runGit,
-  safeResolveWithin
+  safeResolveWithin,
+  validateRepoDir,
+  walkRepoEntries
 } from '../lib/common.mjs';
 import { parseJsDiff, parsePnpmWorkspacePackages } from '../lib/parsers.mjs';
 import {
@@ -158,70 +160,12 @@ function readTextOrFail(repoRoot, relPath, asJson) {
   }
 }
 
-function validateRepoRoot(repoRoot, rawRepo, asJson) {
-  let stat;
-  try {
-    stat = fs.statSync(repoRoot);
-  } catch (err) {
-    failProtocol(
-      'JS_PROTO_INVALID_ARG',
-      rawRepo,
-      `Repository path '${rawRepo}' is missing or unreadable: ${err ? err.message : 'unknown error'}`,
-      'Pass an existing readable repository directory to --repo',
-      asJson
-    );
-  }
-  if (!stat.isDirectory()) {
-    failProtocol(
-      'JS_PROTO_INVALID_ARG',
-      rawRepo,
-      `Repository path '${rawRepo}' is not a directory`,
-      'Pass a directory path to --repo',
-      asJson
-    );
-  }
-}
-
 function walkFilesWithinRepo(repoRoot, startRel, options = {}) {
-  const skipDirs = options.skipDirs ?? new Set();
-  const onReadError = options.onReadError ?? null;
-  const collected = [];
-  const startAbs = safeResolveWithin(repoRoot, startRel);
-  if (startAbs === null) {
-    return collected;
-  }
-  const visit = (absDir, relDir) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(absDir, { withFileTypes: true });
-    } catch (err) {
-      if (onReadError) {
-        onReadError(relDir, err);
-      }
-      return;
-    }
-    entries.sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      const childRel = relDir === '.' ? entry.name : `${relDir}/${entry.name}`;
-      if (entry.isDirectory()) {
-        if (skipDirs.has(entry.name)) {
-          continue;
-        }
-        const childAbs = safeResolveWithin(repoRoot, childRel);
-        if (childAbs === null) {
-          continue;
-        }
-        visit(childAbs, childRel);
-      } else if (entry.isFile()) {
-        const childAbs = safeResolveWithin(repoRoot, childRel);
-        if (childAbs !== null) {
-          collected.push({ relPath: childRel, absPath: childAbs });
-        }
-      }
-    }
-  };
-  visit(startAbs, normalizeRelPath(startRel) || '.');
-  return collected;
+  return walkRepoEntries(repoRoot, startRel, {
+    skipDirs: options.skipDirs ?? new Set(),
+    onReadError: options.onReadError ?? null,
+    sortEntries: true
+  });
 }
 
 function loadWorkspaceUnitPrefixes(repoRoot, rootPkg) {
@@ -600,8 +544,11 @@ function main() {
     );
   }
 
-  const repoRoot = path.resolve(values.repo);
-  validateRepoRoot(repoRoot, values.repo, values.json);
+  const repoCheck = validateRepoDir(values.repo);
+  if (repoCheck.error || !repoCheck.repoRoot) {
+    failProtocol('JS_PROTO_INVALID_ARG', values.repo, repoCheck.error || 'Invalid repository path', repoCheck.fixHint || 'Pass a valid --repo directory', values.json);
+  }
+  const repoRoot = repoCheck.repoRoot;
   const findings = [];
   const unverified = [];
 

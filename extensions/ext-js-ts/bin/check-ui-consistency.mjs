@@ -10,7 +10,9 @@ import {
   protocolErrorReport,
   resolveBaseRef,
   runGit,
-  safeResolveWithin
+  safeResolveWithin,
+  validateRepoDir,
+  walkRepoEntries
 } from '../lib/common.mjs';
 import { JS_TEST_FILE_RE } from '../lib/parsers.mjs';
 import {
@@ -55,54 +57,6 @@ const CLI_SCHEMA = {
 
 function failProtocol(code, file, message, fixHint, asJson) {
   process.exit(emitReport(protocolErrorReport(TOOL, code, file, message, fixHint), asJson));
-}
-
-function precheckOwnSchemaFlags(rawArgv, asJson) {
-  for (let i = 0; i < rawArgv.length; i += 1) {
-    const token = rawArgv[i];
-    if (!token.startsWith('--')) {
-      continue;
-    }
-    const name = token.slice(2);
-    if (!Object.hasOwn(CLI_SCHEMA, name)) {
-      failProtocol(
-        'JS_PROTO_INVALID_ARG',
-        '.',
-        `Unknown option: --${name}`,
-        'Pass only documented CLI flags',
-        asJson
-      );
-    }
-    if (CLI_SCHEMA[name].type !== 'boolean') {
-      i += 1;
-    }
-  }
-}
-
-function validateRepoRoot(rawRepo, asJson) {
-  const repoRoot = path.resolve(rawRepo);
-  let stat;
-  try {
-    stat = fs.statSync(repoRoot);
-  } catch (err) {
-    failProtocol(
-      'JS_PROTO_INVALID_ARG',
-      rawRepo,
-      `Repository path '${rawRepo}' is missing or unreadable: ${err ? err.message : 'unknown error'}`,
-      'Pass an existing readable repository directory to --repo',
-      asJson
-    );
-  }
-  if (!stat.isDirectory()) {
-    failProtocol(
-      'JS_PROTO_INVALID_ARG',
-      rawRepo,
-      `Repository path '${rawRepo}' is not a directory`,
-      'Pass a directory path to --repo',
-      asJson
-    );
-  }
-  return repoRoot;
 }
 
 function parsePathList(rawCsv, optionName, repoRoot, asJson) {
@@ -308,58 +262,30 @@ function readCandidateFile(repoRoot, relPath, unverified, asJson) {
 }
 
 function walkUnitFiles(repoRoot, unitRoot, unverified, asJson) {
-  const results = [];
-  const startAbs = unitRoot === '.' ? repoRoot : path.join(repoRoot, unitRoot);
-  if (!fs.existsSync(startAbs)) {
-    return results;
-  }
-  function visit(dirRel) {
-    const dirAbs = dirRel === '.' ? repoRoot : path.join(repoRoot, dirRel);
-    let entries;
-    try {
-      entries = fs.readdirSync(dirAbs, { withFileTypes: true });
-    } catch (err) {
+  return walkRepoEntries(repoRoot, unitRoot, {
+    useLstat: true,
+    allowMissingStart: true,
+    skipPath: (childRel) => isIgnoredPath(childRel),
+    matchFile: (childRel) => isTargetUiFile(childRel),
+    onReadError: (dirRel, err) => {
       unverified.push(`${dirRel}: unreadable directory skipped (${err ? err.message : 'unknown error'})`);
-      return;
+    },
+    onInspectError: (childRel, err) => {
+      unverified.push(`${childRel}: unable to inspect entry (${err ? err.message : 'unknown error'})`);
+    },
+    onSymlinkEscape: (childRel) => {
+      failProtocol(
+        'JS_PROTO_PATH_ESCAPE',
+        childRel,
+        `Symlink '${childRel}' escapes repository root or is dangling`,
+        'Remove escaping or dangling symlink',
+        asJson
+      );
+    },
+    onInRepoSymlink: (childRel) => {
+      unverified.push(`${childRel}: safe in-repo symlink skipped`);
     }
-    for (const entry of entries) {
-      const childRel = dirRel === '.' ? entry.name : `${dirRel}/${entry.name}`;
-      if (isIgnoredPath(childRel)) {
-        continue;
-      }
-      const childAbs = path.join(repoRoot, childRel);
-      let lstat;
-      try {
-        lstat = fs.lstatSync(childAbs);
-      } catch (err) {
-        if (err && err.code === 'ENOENT') {
-          continue;
-        }
-        unverified.push(`${childRel}: unable to inspect entry (${err ? err.message : 'unknown error'})`);
-        continue;
-      }
-      if (lstat.isSymbolicLink()) {
-        if (safeResolveWithin(repoRoot, childRel) === null) {
-          failProtocol(
-            'JS_PROTO_PATH_ESCAPE',
-            childRel,
-            `Symlink '${childRel}' escapes repository root or is dangling`,
-            'Remove escaping or dangling symlink',
-            asJson
-          );
-        }
-        unverified.push(`${childRel}: safe in-repo symlink skipped`);
-        continue;
-      }
-      if (lstat.isDirectory()) {
-        visit(childRel);
-      } else if (lstat.isFile() && isTargetUiFile(childRel)) {
-        results.push(normalizeRelPath(childRel));
-      }
-    }
-  }
-  visit(unitRoot);
-  return results;
+  }).map((entry) => normalizeRelPath(entry.relPath));
 }
 
 function parseGitDiffZ(stdout) {
@@ -423,7 +349,6 @@ function collectStyleSources(relPath, rawText) {
 function main() {
   const rawArgv = process.argv.slice(2);
   const asJsonHint = rawArgv.includes('--json');
-  precheckOwnSchemaFlags(rawArgv, asJsonHint);
 
   const { values, error } = parseCliArgs(rawArgv, CLI_SCHEMA);
   if (error) {
@@ -472,7 +397,11 @@ function main() {
     forbidRules = parsed.rules;
   }
 
-  const repoRoot = validateRepoRoot(values.repo, values.json);
+  const repoCheck = validateRepoDir(values.repo);
+  if (repoCheck.error || !repoCheck.repoRoot) {
+    failProtocol('JS_PROTO_INVALID_ARG', values.repo, repoCheck.error || 'Invalid repository path', repoCheck.fixHint || 'Pass a valid --repo directory', values.json);
+  }
+  const repoRoot = repoCheck.repoRoot;
   const customTokenSet = parsePathList(values['tokens-file'], '--tokens-file', repoRoot, values.json);
   const pagePrefixes = [...parsePathList(values['pages-glob'], '--pages-glob', repoRoot, values.json)];
   const scope = loadAndValidateScope(repoRoot, values.json);
