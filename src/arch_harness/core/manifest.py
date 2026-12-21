@@ -15,6 +15,9 @@ SUPPORTED_REPO_SHAPES = frozenset({"single", "workspace"})
 SUPPORTED_BLUEPRINTS = frozenset({"slgh", "contract-core"})
 SUPPORTED_LANGUAGES = frozenset({"ts", "js", "py", "php", "rs", "cs", "gd", "go"})
 SUPPORTED_GATE_STATUSES = frozenset({"deferred", "enabled"})
+SUPPORTED_GATE_STAGES = frozenset({"module", "milestone", "final"})
+DEFAULT_GATE_STAGE = "module"
+GATE_STAGE_ORDER: dict[str, int] = {"module": 0, "milestone": 1, "final": 2}
 
 TOP_LEVEL_KEYS = frozenset(
     {
@@ -41,7 +44,7 @@ REQUIRED_TOP_LEVEL_KEYS = frozenset(
     }
 )
 UNIT_KEYS = frozenset({"path", "capabilities", "ruleKey"})
-GATE_KEYS = frozenset({"status", "enableAtModule", "command"})
+GATE_KEYS = frozenset({"status", "enableAtModule", "command", "stage"})
 EXEMPTION_KEYS = frozenset({"id", "rule", "path", "expires", "targetMax", "reason"})
 
 _DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
@@ -63,6 +66,7 @@ class GateSpec:
     status: str
     enable_at_module: str | None
     command: str | tuple[str, ...] | None
+    stage: str = DEFAULT_GATE_STAGE
 
 
 @dataclass(frozen=True)
@@ -522,8 +526,28 @@ def _parse_gates(raw: Any, findings: list[Finding]) -> dict[str, GateSpec]:
                     f"Add 'command' (recommended string[]) to '{ctx}' or set status to 'deferred'",
                 )
             )
-        if status is not None and not (status == "enabled" and command is None):
-            gates[name] = GateSpec(name=name, status=status, enable_at_module=enable_at, command=command)
+        stage = DEFAULT_GATE_STAGE
+        stage_valid = True
+        if "stage" in item:
+            if not isinstance(item["stage"], str) or item["stage"] not in SUPPORTED_GATE_STAGES:
+                stage_valid = False
+                findings.append(
+                    _err(
+                        "PROTO_MANIFEST_INVALID",
+                        f"Invalid '{ctx}.stage': {item['stage']!r}",
+                        f"Set '{ctx}.stage' to 'module', 'milestone', or 'final'",
+                    )
+                )
+            else:
+                stage = item["stage"]
+        if status is not None and stage_valid and not (status == "enabled" and command is None):
+            gates[name] = GateSpec(
+                name=name,
+                status=status,
+                enable_at_module=enable_at,
+                command=command,
+                stage=stage,
+            )
     return gates
 
 

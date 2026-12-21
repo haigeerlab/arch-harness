@@ -139,6 +139,97 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(conflict.returncode, 2)
             self.assertEqual(json.loads(conflict.stdout)["status"], "PROTOCOL_ERROR")
 
+            bad_stage = _run_cli("check", "--repo", str(repo), "--stage", "nightly", "--json")
+            self.assertEqual(bad_stage.returncode, 2)
+            self.assertEqual(json.loads(bad_stage.stdout)["status"], "PROTOCOL_ERROR")
+
+            stage_only = _run_cli("check", "--repo", str(repo), "--stage", "module", "--only", "test", "--json")
+            self.assertEqual(stage_only.returncode, 2)
+            self.assertEqual(json.loads(stage_only.stdout)["status"], "PROTOCOL_ERROR")
+
+            ev_bad = _run_cli("check", "--repo", str(repo), "--verify-evidence", "--json")
+            self.assertEqual(ev_bad.returncode, 2)
+            self.assertEqual(json.loads(ev_bad.stdout)["status"], "PROTOCOL_ERROR")
+
+            gate_bad_stage = _run_cli("gate", "--repo", str(repo), "--stage", "nightly", "--json")
+            self.assertEqual(gate_bad_stage.returncode, 2)
+            self.assertEqual(json.loads(gate_bad_stage.stdout)["status"], "PROTOCOL_ERROR")
+
+    def test_check_cli_stage_filtering_and_test_plan_integration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            shutil.copytree(FIXTURES / "php_sample", repo, dirs_exist_ok=True)
+            manifest_path = repo / ".harness" / "manifest.json"
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            data["gates"] = {
+                "unit": {"status": "enabled", "stage": "module", "command": [sys.executable, "-c", "pass"]},
+                "int": {"status": "enabled", "stage": "milestone", "command": [sys.executable, "-c", "pass"]},
+                "e2e": {"status": "enabled", "stage": "final", "command": [sys.executable, "-c", "pass"]},
+            }
+            manifest_path.write_text(json.dumps(data), encoding="utf-8")
+            (repo / "spec").mkdir(exist_ok=True)
+            (repo / "spec" / "CAPABILITY-MAP.md").write_text(
+                "# Map\n\n## Goal\n\nDemo.\n\n"
+                "| Module id | Responsibility | Depends on | Milestone | Status |\n"
+                "| --- | --- | --- | --- | --- |\n"
+                "| core-slice | Core | — | M1 | PASS |\n"
+                "| billing | Billing | core-slice | M2 | PENDING |\n\n"
+                "Build order: core-slice → billing\n",
+                encoding="utf-8",
+            )
+            (repo / "docs").mkdir(exist_ok=True)
+            (repo / "docs" / "TEST-PLAN.md").write_text(
+                "# Test Plan\n\n"
+                "| 编号 | 模块 | 测试引用 | 状态 |\n"
+                "| --- | --- | --- | --- |\n"
+                "| `FN-01` | `core-slice` | `tests/core.py` | `PASS` |\n"
+                "| `FN-02` | `billing` | `-` | `PENDING` |\n\n"
+                "| 场景 ID | 核心用户场景 | 模块 | 必需证据 | 状态 | 证据路径 | 备注 |\n"
+                "| --- | --- | --- | --- | --- | --- | --- |\n"
+                "| `S1` | 主链路 | `core-slice` | `截图` | `PASS` | `.harness/evidence/s1.png` | `-` |\n",
+                encoding="utf-8",
+            )
+            _git_init_and_commit(repo)
+
+            # Default check (no --stage) runs all gates and ignores TEST-PLAN
+            default_res = _run_cli("check", "--repo", str(repo), "--json")
+            self.assertEqual(default_res.returncode, 0, msg=default_res.stdout)
+            dp = json.loads(default_res.stdout)
+            self.assertEqual([s["step"] for s in dp["steps"]], ["doctor", "structure", "floor", "gate"])
+            self.assertEqual([g["name"] for g in dp["gates"]], ["unit", "int", "e2e"])
+
+            # --stage module skips higher gates and records them in unverified
+            mod_res = _run_cli("check", "--repo", str(repo), "--stage", "module", "--json")
+            self.assertEqual(mod_res.returncode, 0, msg=mod_res.stdout)
+            mp = json.loads(mod_res.stdout)
+            self.assertEqual([g["name"] for g in mp["gates"]], ["unit"])
+            self.assertEqual(len(mp["unverified"]), 2)
+
+            # --stage milestone passes without media file on disk (CI-safe), skipping unstarted billing PENDING
+            ms_res = _run_cli("check", "--repo", str(repo), "--stage", "milestone", "--json")
+            self.assertEqual(ms_res.returncode, 0, msg=ms_res.stdout)
+            msp = json.loads(ms_res.stdout)
+            self.assertEqual([g["name"] for g in msp["gates"]], ["unit", "int"])
+            self.assertTrue(any("PENDING" in u for u in msp["unverified"]))
+            self.assertTrue(any("--verify-evidence" in u for u in msp["unverified"]))
+
+            # --verify-evidence catches missing media file
+            ms_ev_fail = _run_cli("check", "--repo", str(repo), "--stage", "milestone", "--verify-evidence", "--json")
+            self.assertEqual(ms_ev_fail.returncode, 1)
+            self.assertIn("TP_EVIDENCE_MISSING", {f["code"] for f in json.loads(ms_ev_fail.stdout)["findings"]})
+
+            # Adding non-empty ignored evidence file makes --verify-evidence pass
+            ev_file = repo / ".harness" / "evidence" / "s1.png"
+            ev_file.parent.mkdir(parents=True, exist_ok=True)
+            ev_file.write_bytes(b"PNG-DATA")
+            ms_ev_ok = _run_cli("check", "--repo", str(repo), "--stage", "milestone", "--verify-evidence", "--json")
+            self.assertEqual(ms_ev_ok.returncode, 0, msg=ms_ev_ok.stdout)
+
+            # --stage final blocks remaining PENDING entries across whole plan
+            fin_res = _run_cli("check", "--repo", str(repo), "--stage", "final", "--json")
+            self.assertEqual(fin_res.returncode, 1)
+            self.assertIn("TP_ENTRY_UNRESOLVED", {f["code"] for f in json.loads(fin_res.stdout)["findings"]})
+
 
 if __name__ == "__main__":
     unittest.main()

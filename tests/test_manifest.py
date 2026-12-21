@@ -179,6 +179,31 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("targetMax", msgs)
         self.assertIn("expires", msgs)
 
+    def test_gate_stage_defaults_and_validation(self) -> None:
+        data = valid_single()
+        data["gates"]["integration"] = {
+            "status": "enabled",
+            "stage": "milestone",
+            "command": ["echo", "ms"],
+        }
+        data["gates"]["e2e"] = {
+            "status": "deferred",
+            "stage": "final",
+        }
+        manifest, errors = parse_manifest(data)
+        self.assertEqual(errors, [])
+        assert manifest is not None
+        self.assertEqual(manifest.gates["test"].stage, "module")
+        self.assertEqual(manifest.gates["integration"].stage, "milestone")
+        self.assertEqual(manifest.gates["e2e"].stage, "final")
+
+        bad = valid_single()
+        bad["gates"]["test"]["stage"] = "weekly"
+        bad_manifest, bad_errors = parse_manifest(bad)
+        self.assertIsNone(bad_manifest)
+        self.assertEqual([e.code for e in bad_errors], ["PROTO_MANIFEST_INVALID"])
+        self.assertIn("stage", bad_errors[0].message)
+
 
     def test_protected_path_patterns_valid_and_invalid(self) -> None:
         for good in ["CONSTRAINTS.md", ".github/workflows/", "scripts/check-*.mjs", "check-*.sh", "a/b-*-c.py"]:

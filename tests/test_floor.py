@@ -207,12 +207,35 @@ class FloorRulesTests(unittest.TestCase):
         c8["gates"]["lint"]["command"] = ["echo", "weakened"]
         cases.append(("modified enabled gate command", c8))
 
+        c9 = copy.deepcopy(base)
+        c9["gates"]["lint"]["stage"] = "milestone"
+        cases.append(("widened implicit module gate to milestone", c9))
+
+        c10 = copy.deepcopy(base)
+        c10["gates"]["e2e"] = {"status": "enabled", "stage": "final", "command": ["echo", "e2e"]}
+        cases.append(("widened deferred gate stage during promotion", c10))
+
+        c11 = copy.deepcopy(base)
+        c11["gates"]["lint"]["stage"] = "invalid-stage"
+        cases.append(("invalid gate stage", c11))
+
         for label, curr in cases:
             with self.subTest(label=label):
                 findings = evaluate_manifest_change(base, curr)
                 self.assertEqual(len(findings), 1)
                 self.assertEqual(findings[0].file, MANIFEST_REL_PATH)
                 self.assertEqual(findings[0].action, "STOP_AND_ASK_HUMAN")
+
+    def test_manifest_gate_stage_tightening_allowed(self) -> None:
+        base = _base_manifest_dict()
+        base["gates"]["e2e"]["stage"] = "final"
+        curr = copy.deepcopy(base)
+        curr["gates"]["e2e"] = {"status": "enabled", "stage": "milestone", "command": ["echo", "e2e"]}
+        self.assertEqual(evaluate_manifest_change(base, curr), [])
+
+        curr2 = copy.deepcopy(base)
+        curr2["gates"]["e2e"] = {"status": "enabled", "stage": "module", "command": ["echo", "e2e"]}
+        self.assertEqual(evaluate_manifest_change(base, curr2), [])
 
     def test_heuristics_are_warn_only_and_clean_code_zero_findings(self) -> None:
         manifest = _make_manifest()

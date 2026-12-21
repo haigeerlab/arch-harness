@@ -14,22 +14,29 @@ from arch_harness.adapters.ext_registry import (
     resolve_extensions_root,
     resolve_runtime_argv,
 )
-from arch_harness.adapters.fs_scan import read_manifest_raw, scan_structure
+from arch_harness.adapters.fs_scan import read_manifest_raw, read_text_if_exists, scan_structure, scan_test_plan
 from arch_harness.adapters.fs_write import probe_init_workspace, validate_init_targets, write_init_files
 from arch_harness.adapters.git_diff import check_git_available, collect_git_diff, resolve_default_base
 from arch_harness.adapters.runner import run_gate_command
 from arch_harness.core.check_policy import StepOutcome, aggregate_check
 from arch_harness.core.evolve_rules import evaluate_evolve
 from arch_harness.core.floor_rules import evaluate_floor, redact_text_secrets
-from arch_harness.core.gate_policy import GateRunInput, evaluate_gates
+from arch_harness.core.gate_policy import GateRunInput, evaluate_gates, select_gates_for_stage
 from arch_harness.core.init_rules import (
     DEFAULT_WORKSPACE_UNIT_ROOTS,
     InitRequest,
     build_init_plan,
 )
-from arch_harness.core.manifest import MANIFEST_REL_PATH, Manifest, parse_iso_date, parse_manifest
+from arch_harness.core.manifest import (
+    MANIFEST_REL_PATH,
+    SUPPORTED_GATE_STAGES,
+    Manifest,
+    parse_iso_date,
+    parse_manifest,
+)
 from arch_harness.core.report import Report, build_report, make_finding, render_json, render_text
-from arch_harness.core.structure_rules import evaluate_structure
+from arch_harness.core.structure_rules import evaluate_structure, parse_passed_modules
+from arch_harness.core.test_plan_rules import TEST_PLAN_REL_PATH, evaluate_test_plan
 
 SECURITY_NOTE = "Security: Do not run `arch-harness gate` directly on unreviewed external PRs."
 
@@ -235,17 +242,41 @@ def _build_gate_output_tail(stdout: str, stderr: str, max_chars: int = GATE_OUTP
     return "..." + redacted[-(max_chars - 3) :]
 
 
+def _validate_stage_arg(tool: str, stage: str | None, *, only: str | None) -> Report | None:
+    if stage is None:
+        return None
+    if stage not in SUPPORTED_GATE_STAGES:
+        return _protocol_error(
+            tool,
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            f"Invalid --stage value {stage!r}: expected module, milestone, or final",
+            "Pass --stage module, --stage milestone, or --stage final",
+        )
+    if only is not None:
+        return _protocol_error(
+            tool,
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            "Options --stage and --only cannot be used together",
+            "Remove either --stage or --only and retry",
+        )
+    return None
+
+
 def _execute_gates(
     repo_root: Path,
     manifest: Manifest,
     *,
     only: str | None,
+    stage: str | None,
     timeout: float,
-) -> tuple[str, int, int, list[dict[str, object]], list]:
+) -> tuple[str, int, int, list[dict[str, object]], list, tuple[str, ...]]:
     if only is not None:
         selected = [manifest.gates[only]]
+        skipped_notes: list[str] = []
     else:
-        selected = list(manifest.gates.values())
+        selected, skipped_notes = select_gates_for_stage(manifest.gates, stage)
 
     run_inputs: list[GateRunInput] = []
     for gate in selected:
@@ -280,7 +311,8 @@ def _execute_gates(
                 output_tail=output_tail,
             )
         )
-    return evaluate_gates(run_inputs)
+    status, exit_code, skipped, gate_records, findings = evaluate_gates(run_inputs)
+    return status, exit_code, skipped, gate_records, findings, tuple(skipped_notes)
 
 
 def _cmd_gate(args: argparse.Namespace) -> int:
@@ -299,6 +331,10 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         )
         return _emit(report, as_json=args.json)
 
+    stage_err = _validate_stage_arg("gate", args.stage, only=args.only)
+    if stage_err is not None:
+        return _emit(stage_err, as_json=args.json)
+
     if args.only is not None and args.only not in manifest.gates:
         report = _protocol_error(
             "gate",
@@ -309,10 +345,11 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         )
         return _emit(report, as_json=args.json)
 
-    status, exit_code, skipped, gate_records, findings = _execute_gates(
+    status, exit_code, skipped, gate_records, findings, stage_unverified = _execute_gates(
         repo_root,
         manifest,
         only=args.only,
+        stage=args.stage,
         timeout=float(args.timeout),
     )
     report = build_report(
@@ -321,6 +358,7 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         status=status,
         exit_code=exit_code,
         skipped=skipped,
+        unverified=stage_unverified,
         gates=gate_records,
     )
     return _emit(report, as_json=args.json)
@@ -442,6 +480,20 @@ def _cmd_check(args: argparse.Namespace) -> int:
         )
         return _emit(report, as_json=args.json)
 
+    stage_err = _validate_stage_arg("check", args.stage, only=args.only)
+    if stage_err is not None:
+        return _emit(stage_err, as_json=args.json)
+
+    if args.verify_evidence and args.stage not in ("milestone", "final"):
+        report = _protocol_error(
+            "check",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            "Option --verify-evidence requires --stage milestone or --stage final",
+            "Pass --stage milestone or --stage final alongside --verify-evidence",
+        )
+        return _emit(report, as_json=args.json)
+
     if args.only is not None and args.only not in manifest.gates:
         report = _protocol_error(
             "check",
@@ -517,10 +569,11 @@ def _cmd_check(args: argparse.Namespace) -> int:
             )
         )
     else:
-        g_status, g_exit, g_skipped, g_records, g_findings = _execute_gates(
+        g_status, g_exit, g_skipped, g_records, g_findings, stage_unverified = _execute_gates(
             repo_root,
             manifest,
             only=args.only,
+            stage=args.stage,
             timeout=float(args.timeout),
         )
         outcomes.append(
@@ -530,10 +583,43 @@ def _cmd_check(args: argparse.Namespace) -> int:
                 exit_code=g_exit,
                 findings=tuple(g_findings),
                 skipped=g_skipped,
+                unverified=stage_unverified,
                 gates=tuple(g_records),
             )
         )
         notes = (SECURITY_NOTE,)
+
+    if args.stage in ("milestone", "final"):
+        plan_text, evidence_states = scan_test_plan(repo_root, verify_evidence=bool(args.verify_evidence))
+        if plan_text is None:
+            outcomes.append(
+                StepOutcome(
+                    step="test-plan",
+                    status="SKIPPED",
+                    exit_code=0,
+                    unverified=(f"{TEST_PLAN_REL_PATH} absent; functional/scenario plan check skipped",),
+                )
+            )
+        else:
+            cap_text = read_text_if_exists(repo_root, "spec/CAPABILITY-MAP.md")
+            passed_mods = parse_passed_modules(cap_text) if cap_text is not None else frozenset()
+            tp_findings, tp_unverified = evaluate_test_plan(
+                plan_text,
+                stage=args.stage,
+                passed_modules=passed_mods,
+                verify_evidence=bool(args.verify_evidence),
+                evidence_states=evidence_states,
+            )
+            tp_report = build_report("test-plan", tp_findings)
+            outcomes.append(
+                StepOutcome(
+                    step="test-plan",
+                    status=tp_report.status,
+                    exit_code=tp_report.exit_code,
+                    findings=tp_report.findings,
+                    unverified=tuple(tp_unverified),
+                )
+            )
 
     report = aggregate_check(outcomes)
     return _emit(report, as_json=args.json, notes=notes)
@@ -793,6 +879,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_gate = subparsers.add_parser("gate", help="Run staged manifest gates with unified 0/1/2/77 exit codes.")
     p_gate.add_argument("--only", default=None, help="Run only the named gate.")
+    p_gate.add_argument("--stage", default=None, help="Run cumulative gates up to stage: module, milestone, or final.")
     p_gate.add_argument("--timeout", type=float, default=120.0, help="Per-gate timeout in seconds (default: 120).")
     p_gate.add_argument("--repo", default=".", help="Target repository path (default: '.').")
     p_gate.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
@@ -825,6 +912,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--base", default=None, help="Git base ref to diff against.")
     p_check.add_argument("--today", default=None, help="Override today's date (YYYY-MM-DD) for deterministic checks.")
     p_check.add_argument("--only", default=None, help="Run only the named gate.")
+    p_check.add_argument("--stage", default=None, help="Run cumulative gates and TEST-PLAN checks for: module, milestone, or final.")
+    p_check.add_argument(
+        "--verify-evidence",
+        action="store_true",
+        help="Verify declared screenshot/video evidence files exist and are non-empty on disk (milestone/final only).",
+    )
     p_check.add_argument("--timeout", type=float, default=120.0, help="Per-gate timeout in seconds (default: 120).")
     p_check.add_argument("--skip-gates", action="store_true", help="Skip gate execution and record it in unverified.")
     p_check.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
