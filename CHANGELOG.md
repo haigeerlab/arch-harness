@@ -2,6 +2,16 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.3.1] - 2026-12-21
+
+完成 UI 真浏览器自检闭环强化、共享原语去重瘦身与模板 Token 减重：
+
+### 优化
+
+- **UI 真浏览器自检闭环与缺工具 Fail-Closed 熔断**（#16）：在 `FRONTEND-UI-BASELINE.md` 与 `TEST-PLAN.template.md` 中强制要求「本地预览 → 真浏览器交互/双主题/多视口截图自检 → 原地修复复验 → 0 阻断进入 `MS-Final`」，缺工具或权限阻断时必须 `STOP_AND_ASK_HUMAN`，严禁静默标 `PENDING`/`BLOCKED` 直接交稿。
+- **`ext-js-ts` 共享 I/O 原语去重与统一原型属性防护**：在 `lib/common.mjs` 抽离 `validateRepoDir` 与 `walkRepoEntries`（由 `check-ui-consistency.mjs` 与 `check-js-security.mjs` 复用），并将 `parseCliArgs` 参数存在性校验统一升级为 `Object.hasOwn`，消除重复胶水代码并同步防护所有 CLI 工具。
+- **模板上下文 Token 瘦身**：精简 `TEST-PLAN.template.md` 冗余表述与重复示例表，完整保留全部核心章节、五象限、真浏览器自检、`SEC`/`REL` 与正向文档核销契约。
+
 ## [0.3.0] - 2026-12-21
 
 完成需求与 UI 质量闭环升级及多包 Workspace 泛化验证，并将视觉审查发现的避坑条款回流至模板：

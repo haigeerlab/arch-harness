@@ -495,3 +495,31 @@ test('dist scan detects sourcemaps, inline scripts under strict CSP, oversized s
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('check-js-security full scan fails closed with exit 2 when a manifest unit directory is missing', () => {
+  const repo = makeTempDir();
+  try {
+    writeFile(
+      repo,
+      '.harness/manifest.json',
+      JSON.stringify({
+        schemaVersion: 1,
+        repoShape: 'workspace',
+        blueprint: 'slgh',
+        languages: ['ts'],
+        unitRoots: ['packages/*'],
+        protectedPaths: ['CONSTRAINTS.md'],
+        units: [{ path: 'packages/missing', capabilities: ['pure-ts'], ruleKey: 'missing' }],
+        gates: {},
+        exemptions: []
+      })
+    );
+    const res = runSec(['--repo', repo, '--scope', 'source', '--scan-mode', 'full', '--json']);
+    assert.equal(res.status, 2);
+    const report = parseJsonReport(res);
+    assert.equal(report.status, 'PROTOCOL_ERROR');
+    assert.ok(report.findings.some((f) => f.code === 'JS_PROTO_INVALID_ARG' && f.file === 'packages/missing'));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
