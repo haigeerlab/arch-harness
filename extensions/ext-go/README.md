@@ -16,4 +16,15 @@ arch-harness ext run ext-go check-go-purity -- --repo . --json
 arch-harness ext run ext-go check-go-toolchain -- --repo . --checks gofmt,vet,test-race --json
 ```
 
+## 实践经验（混编仓隔离与拆分）
+
+- **多语言混编仓 `--target` 作用域隔离**：当仓库同时包含 Go 与前端目录（如 `node_modules/`）时，`gofmt` 与 `vet` / `test-race` 建议显式传入 `--target` 限定扫描范围，避免遍历 `node_modules/` 等非业务目录或误扫依赖包内携带的 `.go` 文件：
+
+  ```bash
+  arch-harness ext run ext-go check-go-toolchain -- --repo . --checks gofmt --target internal --target cmd
+  arch-harness ext run ext-go check-go-toolchain -- --repo . --checks vet,test-race --target ./internal/... --target ./cmd/...
+  ```
+
+- **适配器按职责拆文件**：在服务/CLI 适配层中按职责拆分独立文件（建议单文件 `<= 350` 行），避免 HTTP 路由、存储层与进程管理堆入单个巨型文件。
+
 模板配置见 [templates/single.manifest.json](./templates/single.manifest.json)。
