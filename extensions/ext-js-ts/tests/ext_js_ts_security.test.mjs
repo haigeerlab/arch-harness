@@ -278,6 +278,38 @@ test('source security rules catch dangerous sinks and avoid comments, strings, t
   });
   assert.equal(allowRes.allowlistedHtmlSinkHit, true);
   assert.equal(allowRes.findings.filter((f) => f.code === 'JS_SEC_UNSAFE_HTML_SINK').length, 0);
+
+  // Class/object/function eval declarations must not trigger false positives.
+  const evalDeclarations = [
+    'class C { async eval(expr) { return expr; } }',
+    'class D { eval(expr: string): Promise<void> { return; } }',
+    'const o = { eval(x) { return x; } };',
+    'function eval(x) { return x; }'
+  ].join('\n');
+  assert.deepEqual(scanSourceSecurity('src/decl.ts', evalDeclarations).findings, []);
+
+  // Real eval() calls must still trigger even around async/return/if/assignment/ASI/ternary syntax.
+  for (const realCall of [
+    'eval(expr);',
+    'async function run() { await eval(expr); }',
+    'function run() { return eval(expr); }',
+    'if (eval(expr)) { run(); }',
+    'const v = eval(expr);',
+    'const o = { a: eval(expr) };',
+    'function f(get, p) {\n  get\n  eval(p);\n}',
+    'const async = 1;\nasync\neval(p);',
+    'const override = 1;\noverride\neval(p);',
+    'const r = cond ?\n  eval(expr) : { a: 1 };',
+    'const r = cond ?\n  eval(expr) : foo({ a: 1 });',
+    'const r = cond ?\n  a,\n  eval(expr) : { a: 1 };',
+    'const r = cond ?\n  a,\n  eval(expr) : foo({ a: 1 });'
+  ]) {
+    const res = scanSourceSecurity('src/call.ts', realCall);
+    assert.ok(
+      res.findings.some((f) => f.code === 'JS_SEC_DANGEROUS_EVAL'),
+      `expected JS_SEC_DANGEROUS_EVAL for: ${realCall}`
+    );
+  }
 });
 
 test('diff mode flags allowlisted HTML sink edits with re-review required in unverified', () => {
