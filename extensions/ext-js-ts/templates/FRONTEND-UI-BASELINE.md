@@ -33,5 +33,7 @@
 ## 挂载与验证提示
 
 - `extensions/ext-js-ts` 本身保持**零三方运行时依赖**，不内置 Playwright 或浏览器检查器；
-- 运行态冒烟与端到端检查应通过目标仓自身原生测试工具链实现，并按 [ext-js-ts README](../README.md) 中的 `string[]` `argv` 示例挂载至 `.harness/manifest.json` 的 `gates`；
+- 运行态冒烟与端到端检查应通过目标仓自身原生测试工具链或宿主浏览器工具实现，并按 [ext-js-ts README](../README.md) 中的 `string[]` `argv` 示例挂载至 `.harness/manifest.json` 的 `gates`；
+- **UI 真浏览器自检闭环（强制）**：凡涉及浏览器 UI 的交付，收尾前必须遵循 **`启动本地预览 → 调用宿主内置浏览器工具或已配置 DevTools/Playwright MCP → 按项目 Viewport Profile（适用时含明暗双主题）点击主链路、检查 0 报错并截图肉眼自检 → 发现排版/裁切/对比度/交互缺陷原地反复修正并重拍复验 → 0 阻断才允许完成提交并进入 MS-Final 验收`**；
+- **缺工具 Fail-Closed 熔断**：若所需浏览器工具未开启、未连接或被权限阻断，**严禁静默跳过或标 `PENDING`/`BLOCKED` 直接收尾**，必须停下并明确提示用户开启对应工具/权限（`STOP_AND_ASK_HUMAN`）；仅在用户明确放行跳过时才允许带风险声明诚实标 `BLOCKED`（不得冒充 `PASS`）；
 - 与交互验收矩阵、里程碑「一表三证」及正向文档同步配套使用，参见 [TEST-PLAN.template.md](./TEST-PLAN.template.md)。
