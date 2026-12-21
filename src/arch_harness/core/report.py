@@ -43,6 +43,9 @@ DIAGNOSTIC_SPECS: dict[str, tuple[str, str, str]] = {
     "EXT_UNKNOWN": ("blocking", "B", "PLAN_UPDATE"),
     "EXT_RUNTIME_MISSING": ("blocking", "A", "STOP_AND_ASK_HUMAN"),
     "EXT_MANIFEST_INVALID": ("blocking", "A", "STOP_AND_ASK_HUMAN"),
+    "TP_ENTRY_UNRESOLVED": ("blocking", "C", "AUTO_FIXABLE"),
+    "TP_REFERENCE_MISSING": ("blocking", "C", "AUTO_FIXABLE"),
+    "TP_EVIDENCE_MISSING": ("blocking", "C", "AUTO_FIXABLE"),
 }
 
 

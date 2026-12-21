@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from arch_harness.core.manifest import MANIFEST_REL_PATH, Manifest
+from arch_harness.core.manifest import DEFAULT_GATE_STAGE, GATE_STAGE_ORDER, MANIFEST_REL_PATH, Manifest
 from arch_harness.core.report import Finding, make_finding
 
 _DIFF_HEADER_RE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
@@ -314,6 +314,16 @@ def evaluate_manifest_change(base_raw: Any, current_raw: Any) -> list[Finding]:
             continue
         curr_gate = curr_gates[gate_name]
         if isinstance(base_gate, dict) and isinstance(curr_gate, dict):
+            base_stage = base_gate.get("stage", DEFAULT_GATE_STAGE)
+            curr_stage = curr_gate.get("stage", DEFAULT_GATE_STAGE)
+            if not isinstance(curr_stage, str) or curr_stage not in GATE_STAGE_ORDER:
+                violations.append(f"gate '{gate_name}' stage changed to invalid value {curr_stage!r}")
+            elif (
+                not isinstance(base_stage, str)
+                or base_stage not in GATE_STAGE_ORDER
+                or GATE_STAGE_ORDER[curr_stage] > GATE_STAGE_ORDER[base_stage]
+            ):
+                violations.append(f"gate '{gate_name}' stage widened ({base_stage} -> {curr_stage})")
             if base_gate.get("status") == "enabled" and curr_gate.get("status") == "deferred":
                 violations.append(f"gate '{gate_name}' downgraded from enabled to deferred")
             elif (

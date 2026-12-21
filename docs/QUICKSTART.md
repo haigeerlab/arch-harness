@@ -146,7 +146,14 @@ jobs:
 ## 6. 与既有协作文件零侵入协同
 
 - `CONSTRAINTS.md`（若存在）：自动校验 `<= 40` 行且规则条数 `<= 15`，并默认纳入 `protectedPaths` 监控；
-- `spec/CAPABILITY-MAP.md`（若存在）：仅只读解析状态列；当 `enableAtModule` 对应模块进入 `PASS` 后，若门禁仍为 `deferred`，`structure` 与 `evolve` 将阻断并提示晋级为 `enabled`。
+- `spec/CAPABILITY-MAP.md`（若存在）：仅只读解析状态列；当 `enableAtModule` 对应模块进入 `PASS` 后，若门禁仍为 `deferred`，`structure` 与 `evolve` 将阻断并提示晋级为 `enabled`。`init --profile strict` 默认生成同时兼容 `spec-guard` 严格解析器的 5 列表格（`Module id | Responsibility | Depends on | Milestone | Status` + `Build order:`）。
+
+### 6.1 分阶段门禁与通用 `TEST-PLAN` 核销
+
+- `.harness/manifest.json` 的 `gates.<name>` 支持可选 `stage` 字段（`"module"` 默认 / `"milestone"` / `"final"`），`floor` 禁止向后放宽阶段。
+- 省略 `--stage` 保持全量运行；显式传入 `--stage module|milestone|final` 按 `module ⊂ milestone ⊂ final` 累积执行，被跳过的更高阶段门禁记入 `unverified[]`。
+- 通用语言无关模板位于 [TEST-PLAN.template.md](../src/arch_harness/templates/TEST-PLAN.template.md)（随安装包分发）；若仓库存在 `docs/TEST-PLAN.md`，`check --stage milestone|final` 自动执行只读契约核销（不强绑 `commitSha == HEAD`）。
+- 截图/按需录屏二进制严禁入 Git（推荐落盘 `.harness/evidence/` 并加入 `.gitignore`）；本地交付前可额外传 `--verify-evidence` 核验媒体文件存在且非空，CI 默认不阻断。
 
 ---
 

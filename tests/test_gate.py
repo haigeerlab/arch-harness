@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 from arch_harness.adapters.runner import run_gate_command
-from arch_harness.core.gate_policy import GateRunInput, evaluate_gates
+from arch_harness.core.gate_policy import GateRunInput, evaluate_gates, select_gates_for_stage
+from arch_harness.core.manifest import GateSpec
 
 
 class GateTests(unittest.TestCase):
@@ -42,6 +43,31 @@ class GateTests(unittest.TestCase):
         )
         self.assertEqual((status, code), ("FAIL", 1))
         self.assertEqual({f.code for f in findings}, {"GAT_CMD_FAILED", "GAT_CMD_TIMEOUT"})
+
+    def test_select_gates_for_stage_cumulative_and_unverified(self) -> None:
+        gates = {
+            "unit": GateSpec("unit", "enabled", None, ("echo", "u"), stage="module"),
+            "int": GateSpec("int", "enabled", None, ("echo", "i"), stage="milestone"),
+            "e2e": GateSpec("e2e", "enabled", None, ("echo", "e"), stage="final"),
+        }
+        all_sel, all_notes = select_gates_for_stage(gates, None)
+        self.assertEqual([g.name for g in all_sel], ["unit", "int", "e2e"])
+        self.assertEqual(all_notes, [])
+
+        mod_sel, mod_notes = select_gates_for_stage(gates, "module")
+        self.assertEqual([g.name for g in mod_sel], ["unit"])
+        self.assertEqual(len(mod_notes), 2)
+        self.assertTrue(any("int" in n and "milestone" in n for n in mod_notes))
+        self.assertTrue(any("e2e" in n and "final" in n for n in mod_notes))
+
+        ms_sel, ms_notes = select_gates_for_stage(gates, "milestone")
+        self.assertEqual([g.name for g in ms_sel], ["unit", "int"])
+        self.assertEqual(len(ms_notes), 1)
+        self.assertIn("e2e", ms_notes[0])
+
+        fin_sel, fin_notes = select_gates_for_stage(gates, "final")
+        self.assertEqual([g.name for g in fin_sel], ["unit", "int", "e2e"])
+        self.assertEqual(fin_notes, [])
 
     def test_runner_argv_and_shell_string(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

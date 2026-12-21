@@ -13,6 +13,11 @@ from arch_harness.core.structure_rules import (
     count_effective_lines,
     extract_markdown_links,
 )
+from arch_harness.core.test_plan_rules import (
+    TEST_PLAN_REL_PATH,
+    EvidenceFileState,
+    collect_referenced_evidence_paths,
+)
 
 EXCLUDED_UNIT_DIRS = frozenset(
     {
@@ -173,3 +178,31 @@ def scan_structure(repo_root: Path, manifest: Manifest) -> StructureSnapshot:
         existing_unit_paths=frozenset(existing_unit_paths),
         exemption_targets=exemption_targets,
     )
+
+
+def scan_test_plan(
+    repo_root: Path,
+    *,
+    verify_evidence: bool = False,
+) -> tuple[str | None, dict[str, EvidenceFileState]]:
+    """Read `docs/TEST-PLAN.md` safely and optionally verify referenced evidence files on disk."""
+    root_resolved = repo_root.resolve()
+    plan_text = read_text_if_exists(root_resolved, TEST_PLAN_REL_PATH)
+    if plan_text is None or not verify_evidence:
+        return plan_text, {}
+
+    states: dict[str, EvidenceFileState] = {}
+    for rel_path in collect_referenced_evidence_paths(plan_text):
+        resolved = safe_resolve_within(root_resolved, rel_path)
+        if resolved is None:
+            states[rel_path] = EvidenceFileState(path=rel_path, exists=False, size_bytes=0, escaped=True)
+            continue
+        if not resolved.is_file():
+            states[rel_path] = EvidenceFileState(path=rel_path, exists=False, size_bytes=0, escaped=False)
+            continue
+        try:
+            size_bytes = resolved.stat().st_size
+        except OSError:
+            size_bytes = 0
+        states[rel_path] = EvidenceFileState(path=rel_path, exists=True, size_bytes=size_bytes, escaped=False)
+    return plan_text, states
