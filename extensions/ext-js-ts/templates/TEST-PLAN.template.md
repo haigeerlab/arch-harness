@@ -39,6 +39,14 @@
 |---|---|---|---|---|---|---|
 | `SC-01` | `<Mx>` | `<初始态>` | `<输入后 Enter / 等 300ms>` | `<可见结果；刷新保持态>` | `<tests/...>` | `PENDING` |
 
+### 2.3.1 轻量 Feature Map 与验收 `Gotchas`（核心 UI 场景按需维护）
+
+> 定位锚点优先 `ARIA role / accessible name` 与语义化 `data-testid`（严禁动态 hash 类名与坐标点击）；UI 验收踩过的防抖、焦点、鉴权/Mock 坑直接沉淀到本表 `验收 Gotchas`，勿写入 `AGENTS.md` 或 `CONSTRAINTS.md`。
+
+| 关联 SC | 用户视角入口 | 稳定定位锚点（优先 ARIA / `data-testid`） | 验收 Gotchas |
+|---|---|---|---|
+| `SC-01` | `<从首页/侧栏到达路径>` | `<role=button[name=...] / data-testid=...>` | `<防抖时长、焦点冲突、刷新保持态等>` |
+
 ### 2.4 `IX-*` 跨功能组合状态矩阵
 
 > 覆盖筛选态下增删、报错重输再提交、暗色+弹窗+窄窗等组合路径；可独立建测或显式引用 `FN`/`SC`。
@@ -74,6 +82,8 @@
 3. **缺工具 Fail-Closed**：需要真浏览器核对但宿主浏览器工具/MCP 未开启或被权限阻断时，必须停下提示用户开启（`STOP_AND_ASK_HUMAN`），**严禁默默标 `PENDING`/`BLOCKED` 跳过直接交稿**（仅经用户明确放行跳过时才可带风险声明诚实标 `BLOCKED`，不得冒充 `PASS`）。
 4. **`evolve` 提案核销**：`required` 逐项处置、`advisory` 记计划、A 档交人工裁决；遇 `trim_docs` 严禁借机删减已批准需求。
 5. **失败复验闭环**：发现跨模块缺陷时**冻结验收记录** → 退回对应模块修复与正向更新文档 → 返回复验；严禁验收阶段偷改代码凑绿。
+6. **审写分离复验**：日常单模块可由主开发自验；`milestone` / `MS-Final` 或核心 UI 交互改版时，推荐由**未写代码**的独立只读/QA 验证者对照 `2.3` 与 `2.3.1` 实跑真浏览器并给出 `PASS` / `PASS+NOTES` / `FAIL`。
+7. **共享契约下游实跑**：触及共享包 `exports`、Schema/API 契约或跨端公共组件时，按 L1 模板 `5.2` 记录核心下游安全假设并实跑下游构建/探针（不可达标 `UNPROVEN` 交人拍板）。
 
 ### 3.2 统一证据基准（`commitSha` / `buildId` / `executedAt` / `environment` / `sceneIds`）
 
