@@ -94,12 +94,16 @@ M1 顶层 JSON `status` 收敛为 **4 态**：`PASS` · `FAIL` · `SKIPPED` · `
 | `GAT_CMD_TIMEOUT` | `gate` | `blocking` | `C` | `AUTO_FIXABLE` | 门禁命令超时并已清理进程组 |
 | `INIT_TARGET_EXISTS` | `init` | `blocking` | `B` | `PLAN_UPDATE` | 目标 `.harness/manifest.json` 或待创建文件已存在，拒绝覆盖 |
 | `INIT_WRITE_FAILED` | `init` | `blocking` | `A` | `STOP_AND_ASK_HUMAN` | 初始化写盘目标存在 symlink 逃逸或底层写入失败 |
+| `EXT_UNKNOWN` | `ext` | `blocking` | `B` | `PLAN_UPDATE` | 未知第 3 层扩展名或工具名 |
+| `EXT_RUNTIME_MISSING` | `ext` | `blocking` | `A` | `STOP_AND_ASK_HUMAN` | 扩展声明的运行时（`python`/`node`）缺失 |
+| `EXT_MANIFEST_INVALID` | `ext` | `blocking` | `A` | `STOP_AND_ASK_HUMAN` | `extension.json` 缺失、非法、或工具入口越界 |
 
-### 4.1 工作流子命令扩展（M3a）
+### 4.1 工作流子命令扩展（M3a / 产品化分发）
 
-- `init`：最小 Schema v1 脚手架初始化（自检 `parse_manifest`，遇已有文件拒绝覆盖，支持 `--dry-run` 预览与 `--with-docs` 补缺，输出 `plannedFiles`）；
+- `init`：最小 Schema v1 脚手架初始化（自检 `parse_manifest`，遇已有文件拒绝覆盖，支持 `--profile lite|standard|strict` 分档、`--dry-run` 预览与 `--with-docs` 补缺，输出 `plannedFiles`）；
 - `check`：按 `PROTOCOL_ERROR (2) > FAIL (1) > PASS (0)` 优先级聚合 `doctor` → `structure` → `floor` → `gate`（输出 `steps`，`--skip-gates` 记录 `unverified`）；
-- `evolve`：严格只读提案（绝不自动改盘），输出 `proposals`（`required` 阻断对应 `FAIL (1)`，`advisory` 临期/预算压力预警保持 `PASS (0)`）。
+- `evolve`：严格只读提案（绝不自动改盘），输出 `proposals`（`required` 阻断对应 `FAIL (1)`，`advisory` 临期/预算压力预警保持 `PASS (0)`）；
+- `ext`：跨仓第 3 层扩展调度（`list` / `path` / `run`），仅消费通用声明式 `extension.json`，独立进程组执行并原样透传子进程 stdout/stderr 与退出码（`0`/`1`/`2`/`77`）。
 
 ---
 

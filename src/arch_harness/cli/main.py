@@ -9,6 +9,11 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from arch_harness.adapters.ext_registry import (
+    discover_extensions,
+    resolve_extensions_root,
+    resolve_runtime_argv,
+)
 from arch_harness.adapters.fs_scan import read_manifest_raw, scan_structure
 from arch_harness.adapters.fs_write import probe_init_workspace, validate_init_targets, write_init_files
 from arch_harness.adapters.git_diff import check_git_available, collect_git_diff, resolve_default_base
@@ -324,6 +329,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         deferred_gate_specs=tuple(args.deferred_gate or ()),
         with_docs=bool(args.with_docs),
         dry_run=bool(args.dry_run),
+        profile=args.profile,
     )
     plan, plan_err = build_init_plan(req, probe)
     if plan_err is not None or plan is None:
@@ -557,6 +563,188 @@ def _cmd_evolve(args: argparse.Namespace) -> int:
     return _emit(report, as_json=args.json)
 
 
+def _check_python_version(tool: str) -> Report | None:
+    if sys.version_info < (3, 10):
+        return _protocol_error(
+            tool,
+            "PROTO_PYTHON_TOO_OLD",
+            ".",
+            f"Python >= 3.10 is required, got {sys.version_info.major}.{sys.version_info.minor}",
+            "Install or switch to Python 3.10 or newer before running arch-harness",
+        )
+    return None
+
+
+def _load_extensions_or_error(tool: str) -> tuple[dict | None, Report | None]:
+    ver_err = _check_python_version(tool)
+    if ver_err is not None:
+        return None, ver_err
+    ext_root = resolve_extensions_root()
+    if ext_root is None:
+        return None, _protocol_error(
+            tool,
+            "EXT_MANIFEST_INVALID",
+            "extensions",
+            "Could not locate bundled or repository extensions directory",
+            "Reinstall arch-harness or run from the source repository containing extensions/",
+        )
+    discovered, findings = discover_extensions(ext_root)
+    if findings:
+        return None, build_report(tool, findings, status="PROTOCOL_ERROR", exit_code=2)
+    return discovered, None
+
+
+def _cmd_ext_list(args: argparse.Namespace) -> int:
+    discovered, err_report = _load_extensions_or_error("ext")
+    if err_report is not None or discovered is None:
+        assert err_report is not None
+        return _emit(err_report, as_json=args.json)
+    ext_items = [
+        {
+            "name": manifest.name,
+            "description": manifest.description,
+            "tools": [
+                {
+                    "name": tool.name,
+                    "runtime": tool.runtime,
+                    "entry": tool.entry,
+                    "description": tool.description,
+                }
+                for _, tool in sorted(manifest.tools.items())
+            ],
+        }
+        for _, (_, manifest) in sorted(discovered.items())
+    ]
+    report = build_report("ext", [], status="PASS", exit_code=0, extensions=ext_items)
+    return _emit(report, as_json=args.json)
+
+
+def _cmd_ext_path(args: argparse.Namespace) -> int:
+    discovered, err_report = _load_extensions_or_error("ext")
+    if err_report is not None or discovered is None:
+        assert err_report is not None
+        return _emit(err_report, as_json=args.json)
+    if args.extension not in discovered:
+        known = ", ".join(sorted(discovered)) or "none"
+        report = _protocol_error(
+            "ext",
+            "EXT_UNKNOWN",
+            args.extension,
+            f"Unknown extension '{args.extension}' (available: {known})",
+            "Run `arch-harness ext list` to inspect available extensions",
+        )
+        return _emit(report, as_json=args.json)
+    ext_dir, manifest = discovered[args.extension]
+    if args.tool is None:
+        resolved = ext_dir
+        item = {"name": manifest.name, "path": str(resolved)}
+    else:
+        if args.tool not in manifest.tools:
+            known_tools = ", ".join(sorted(manifest.tools)) or "none"
+            report = _protocol_error(
+                "ext",
+                "EXT_UNKNOWN",
+                f"{args.extension}/{args.tool}",
+                f"Unknown tool '{args.tool}' in extension '{args.extension}' (available: {known_tools})",
+                "Run `arch-harness ext list` to inspect available tools",
+            )
+            return _emit(report, as_json=args.json)
+        tool_spec = manifest.tools[args.tool]
+        resolved = (ext_dir / tool_spec.entry).resolve()
+        item = {"name": manifest.name, "tool": tool_spec.name, "runtime": tool_spec.runtime, "path": str(resolved)}
+    if args.json:
+        report = build_report("ext", [], status="PASS", exit_code=0, extensions=[item])
+        return _emit(report, as_json=True)
+    print(str(resolved))
+    return 0
+
+
+def _cmd_ext_run(args: argparse.Namespace) -> int:
+    raw_tool_args = list(args.tool_args or ())
+    if raw_tool_args and raw_tool_args[0] == "--":
+        raw_tool_args = raw_tool_args[1:]
+    want_json = "--json" in raw_tool_args
+
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        report = _protocol_error(
+            "ext",
+            "PROTO_MANIFEST_INVALID",
+            ".",
+            f"Invalid --timeout value {args.timeout}: must be a finite positive number",
+            "Pass a finite positive number of seconds to --timeout",
+        )
+        return _emit(report, as_json=want_json)
+
+    discovered, err_report = _load_extensions_or_error("ext")
+    if err_report is not None or discovered is None:
+        assert err_report is not None
+        return _emit(err_report, as_json=want_json)
+
+    if args.extension not in discovered:
+        known = ", ".join(sorted(discovered)) or "none"
+        report = _protocol_error(
+            "ext",
+            "EXT_UNKNOWN",
+            args.extension,
+            f"Unknown extension '{args.extension}' (available: {known})",
+            "Run `arch-harness ext list` to inspect available extensions",
+        )
+        return _emit(report, as_json=want_json)
+
+    ext_dir, manifest = discovered[args.extension]
+    if args.tool not in manifest.tools:
+        known_tools = ", ".join(sorted(manifest.tools)) or "none"
+        report = _protocol_error(
+            "ext",
+            "EXT_UNKNOWN",
+            f"{args.extension}/{args.tool}",
+            f"Unknown tool '{args.tool}' in extension '{args.extension}' (available: {known_tools})",
+            "Run `arch-harness ext list` to inspect available tools",
+        )
+        return _emit(report, as_json=want_json)
+
+    tool_spec = manifest.tools[args.tool]
+    entry_path = (ext_dir / tool_spec.entry).resolve()
+    argv, rt_err = resolve_runtime_argv(tool_spec.runtime, entry_path, raw_tool_args)
+    if rt_err is not None or argv is None:
+        report = _protocol_error(
+            "ext",
+            "EXT_RUNTIME_MISSING",
+            f"{args.extension}/{args.tool}",
+            rt_err or f"Runtime '{tool_spec.runtime}' is unavailable",
+            f"Install '{tool_spec.runtime}' and ensure it is available on PATH before running this extension",
+        )
+        return _emit(report, as_json=want_json)
+
+    exit_code, timed_out, duration_ms, stdout, stderr = run_gate_command(
+        tuple(argv),
+        cwd=Path.cwd(),
+        timeout_sec=float(args.timeout),
+    )
+    if timed_out:
+        report = build_report(
+            "ext",
+            [
+                make_finding(
+                    "GAT_CMD_TIMEOUT",
+                    f"{args.extension}/{args.tool}",
+                    1,
+                    f"Extension tool '{args.extension}/{args.tool}' timed out after {duration_ms}ms",
+                    "Increase --timeout or inspect the extension tool for hangs",
+                )
+            ],
+            status="FAIL",
+            exit_code=1,
+        )
+        return _emit(report, as_json=want_json)
+
+    if stdout:
+        sys.stdout.write(stdout)
+    if stderr:
+        sys.stderr.write(stderr)
+    return 1 if exit_code is None else int(exit_code)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="arch-harness",
@@ -603,6 +791,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--gate", action="append", default=None, help="Enabled gate NAME=COMMAND (repeatable).")
     p_init.add_argument("--deferred-gate", action="append", default=None, help="Deferred gate NAME or NAME=MODULE_ID (repeatable).")
     p_init.add_argument("--with-docs", action="store_true", help="Create minimal AGENTS.md and CONSTRAINTS.md if missing.")
+    p_init.add_argument(
+        "--profile",
+        default="standard",
+        choices=("lite", "standard", "strict"),
+        help="Initialization profile (default: standard).",
+    )
     p_init.add_argument("--dry-run", action="store_true", help="Validate and preview planned files without writing.")
     p_init.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
     p_init.set_defaults(func=_cmd_init)
@@ -623,6 +817,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_evolve.add_argument("--expiring-within", type=int, default=14, help="Days ahead to warn about expiring exemptions (default: 14).")
     p_evolve.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
     p_evolve.set_defaults(func=_cmd_evolve)
+
+    p_ext = subparsers.add_parser("ext", help="Discover, locate, or run bundled Layer-3 extensions.")
+    ext_sub = p_ext.add_subparsers(dest="ext_command", required=True)
+
+    p_ext_list = ext_sub.add_parser("list", help="List available Layer-3 extensions and tools.")
+    p_ext_list.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
+    p_ext_list.set_defaults(func=_cmd_ext_list)
+
+    p_ext_path = ext_sub.add_parser("path", help="Print the verified path of an extension or tool entrypoint.")
+    p_ext_path.add_argument("extension", help="Extension directory name (e.g., ext-python).")
+    p_ext_path.add_argument("tool", nargs="?", default=None, help="Optional tool name declared in extension.json.")
+    p_ext_path.add_argument("--json", action="store_true", help="Emit strictly valid JSON report to stdout.")
+    p_ext_path.set_defaults(func=_cmd_ext_path)
+
+    p_ext_run = ext_sub.add_parser("run", help="Run a bundled Layer-3 extension tool with timeout and killpg.")
+    p_ext_run.add_argument("--timeout", type=float, default=120.0, help="Tool timeout in seconds (default: 120).")
+    p_ext_run.add_argument("extension", help="Extension directory name (e.g., ext-python).")
+    p_ext_run.add_argument("tool", help="Tool name declared in extension.json.")
+    p_ext_run.add_argument("tool_args", nargs=argparse.REMAINDER, help="Arguments forwarded to the extension tool.")
+    p_ext_run.set_defaults(func=_cmd_ext_run)
 
     return parser
 

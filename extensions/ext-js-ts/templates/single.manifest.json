@@ -15,15 +15,15 @@
   "gates": {
     "js-floor": {
       "status": "enabled",
-      "command": ["node", "extensions/ext-js-ts/bin/check-js-floor.mjs", "--repo", "."]
+      "command": ["arch-harness", "ext", "run", "ext-js-ts", "check-js-floor", "--", "--repo", "."]
     },
     "js-ghost-config": {
       "status": "enabled",
-      "command": ["node", "extensions/ext-js-ts/bin/check-js-ghost-config.mjs", "--repo", "."]
+      "command": ["arch-harness", "ext", "run", "ext-js-ts", "check-js-ghost-config", "--", "--repo", "."]
     },
     "coverage-ratchet": {
       "status": "enabled",
-      "command": ["node", "extensions/ext-js-ts/bin/check-coverage-ratchet.mjs", "--repo", "."]
+      "command": ["arch-harness", "ext", "run", "ext-js-ts", "check-coverage-ratchet", "--", "--repo", "."]
     }
   },
   "exemptions": []

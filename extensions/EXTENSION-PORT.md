@@ -7,6 +7,8 @@
 - 每个扩展针对一种或多种 `capabilities` 标签（例如 `pure-ts`、`react-spa`、`php-laravel`、`rust-tauri`、`godot-game`）提供推荐目录骨架与语言原生规则配置模板。
 - 扩展不得修改 `core/` 纯判定核，也不得将语言原生白名单校验硬编码进主板。
 - **M2 `ext-js-ts` 槽位契约**：已实装于 [ext-js-ts/README.md](./ext-js-ts/README.md)（支持 `single` 与 `workspace` 双形态单元能力混搭模板、语义级防偷懒、覆盖率高水位棘轮与 JS/TS 幽灵配置反检）。
+- **薄型 `ext-python` / `ext-go`**：已实装于 [ext-python/README.md](./ext-python/README.md) 与 [ext-go/README.md](./ext-go/README.md)，纯度检查仅用语言标准库 AST（`ast` / `go/parser`），工具链检查薄桥接原生工具。
+- **跨仓分发入口**：所有带 `extension.json` 的第 3 层扩展随安装包内置，目标仓统一通过 `arch-harness ext list|path|run` 调用。
 
 ## 2. 门禁命令映射（Gate Command Mapping）
 

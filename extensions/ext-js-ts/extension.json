@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "name": "ext-js-ts",
+  "description": "Zero-dependency Layer-3 JS/TS governance, security, coverage ratchet, and ESLint generator.",
+  "tools": {
+    "check-js-security": {
+      "runtime": "node",
+      "entry": "bin/check-js-security.mjs",
+      "description": "Static security sinks, lockfile hygiene, .env tracking, and dist artifact scan."
+    },
+    "check-js-floor": {
+      "runtime": "node",
+      "entry": "bin/check-js-floor.mjs",
+      "description": "Semantic anti-laziness checks (dropped assertions, skip/only, empty catch, stubs)."
+    },
+    "check-coverage-ratchet": {
+      "runtime": "node",
+      "entry": "bin/check-coverage-ratchet.mjs",
+      "description": "Changed-line coverage floor and monotonic high-water ratchet."
+    },
+    "check-js-ghost-config": {
+      "runtime": "node",
+      "entry": "bin/check-js-ghost-config.mjs",
+      "description": "Detect ghost references in tsconfig, workspaces, and ESLint flat configs."
+    },
+    "generate-eslint-rules": {
+      "runtime": "node",
+      "entry": "bin/generate-eslint-rules.mjs",
+      "description": "Generate deterministic ESLint 9 flat config boundaries from manifest.json."
+    }
+  }
+}

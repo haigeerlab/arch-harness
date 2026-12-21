@@ -13,8 +13,40 @@ dependencies = []
 [project.scripts]
 arch-harness = "arch_harness.cli.main:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = [
+    "arch_harness",
+    "arch_harness.core",
+    "arch_harness.adapters",
+    "arch_harness.cli",
+    "arch_harness._bundled_extensions",
+]
+
+[tool.setuptools.package-dir]
+"" = "src"
+"arch_harness._bundled_extensions" = "extensions"
+
+[tool.setuptools.package-data]
+"arch_harness._bundled_extensions" = [
+    "EXTENSION-PORT.md",
+    "ext-js-ts/extension.json",
+    "ext-js-ts/capabilities.json",
+    "ext-js-ts/README.md",
+    "ext-js-ts/bin/*",
+    "ext-js-ts/lib/*",
+    "ext-js-ts/templates/*",
+    "ext-python/extension.json",
+    "ext-python/capabilities.json",
+    "ext-python/README.md",
+    "ext-python/bin/*",
+    "ext-python/templates/*",
+    "ext-go/extension.json",
+    "ext-go/capabilities.json",
+    "ext-go/README.md",
+    "ext-go/bin/*",
+    "ext-go/astcheck/*",
+    "ext-go/templates/*",
+]
 
 [tool.ruff]
 target-version = "py310"

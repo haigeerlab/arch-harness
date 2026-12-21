@@ -39,18 +39,18 @@
 ### 原生命令插槽挂载浏览器冒烟与契约说明
 
 1. **退出码映射分层（CLI 报告 vs 主板门禁）**：扩展 CLI 自身 `--json` 报告使用 4 态与 `0 / 1 / 2 / 77`（非法参数或边界校验失败返回 `PROTOCOL_ERROR` / `2`）；但依据 [EXTENSION-PORT.md](../EXTENSION-PORT.md) 第 18 行，主板 `arch-harness gate` 消费子进程退出码时，除 `0` 与合法 `77` 以外的所有非零退出码（包括 `2`）均统一判为门禁 `FAIL`。
-2. **能力标签选择与原生 `argv` 挂载示例**：默认 [templates/single.manifest.json](./templates/single.manifest.json) 保持 `node-cli`。前端目标仓初始化时须按实际 UI 技术栈声明 `react-spa` / `vue-spa` 等能力标签（并沿用上方 `single` 混合目录建议，勿将 `pure-ts` 与应用层标签混挂在 `.`），再通过目标仓自身原生浏览器工具链挂载门禁命令：
+2. **能力标签选择与原生 `argv` 挂载示例**：默认 [templates/single.manifest.json](./templates/single.manifest.json) 保持 `node-cli`。前端目标仓初始化时须按实际 UI 技术栈声明 `react-spa` / `vue-spa` 等能力标签（并沿用上方 `single` 混合目录建议，勿将 `pure-ts` 与应用层标签混挂在 `.`），推荐通过 `arch-harness ext run` 跨仓调用（在 `arch-harness` 源仓内也可直接用 `node extensions/ext-js-ts/bin/<tool>.mjs`）：
 
    ```json
    {
      "gates": {
        "security-static": {
          "status": "enabled",
-         "command": ["node", "extensions/ext-js-ts/bin/check-js-security.mjs", "--repo", ".", "--scope", "static", "--scan-mode", "diff"]
+         "command": ["arch-harness", "ext", "run", "ext-js-ts", "check-js-security", "--", "--repo", ".", "--scope", "static", "--scan-mode", "diff"]
        },
        "security-dist": {
          "status": "deferred",
-         "command": ["node", "extensions/ext-js-ts/bin/check-js-security.mjs", "--repo", ".", "--scope", "dist", "--dist", "dist", "--deferred"]
+         "command": ["arch-harness", "ext", "run", "ext-js-ts", "check-js-security", "--", "--repo", ".", "--scope", "dist", "--dist", "dist", "--deferred"]
        },
        "ui-smoke": {
          "status": "deferred",

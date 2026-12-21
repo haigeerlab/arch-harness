@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "extension": "ext-python",
+  "capabilities": {
+    "python-cli": {
+      "description": "Zero-dependency or lightweight Python CLI with pure core/ boundary.",
+      "forbiddenImports": ["adapters", "cli"]
+    },
+    "python-lib": {
+      "description": "Reusable Python library package with pure core/ boundary.",
+      "forbiddenImports": ["adapters", "cli"]
+    },
+    "python-service": {
+      "description": "Python backend service isolating I/O inside adapters/.",
+      "forbiddenImports": ["adapters", "cli"]
+    }
+  }
+}

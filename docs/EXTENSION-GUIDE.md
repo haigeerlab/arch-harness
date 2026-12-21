@@ -21,6 +21,7 @@
 ```text
 extensions/ext-<ecosystem>/
 ├── README.md                          # 安装、能力标签、命令用法与验证说明
+├── extension.json                     # 跨仓分发工具清单（arch-harness ext list/path/run 消费）
 ├── capabilities.json                  # 单元级能力标签声明（环境 × 框架）
 ├── templates/
 │   ├── single.manifest.json           # 单包仓 .harness/manifest.json 模板

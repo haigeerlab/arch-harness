@@ -21,6 +21,9 @@ from arch_harness.core.manifest import (
 from arch_harness.core.report import Report, build_report, make_finding
 
 DEFAULT_WORKSPACE_UNIT_ROOTS: tuple[str, ...] = ("packages/*", "apps/*")
+SUPPORTED_INIT_PROFILES = frozenset({"lite", "standard", "strict"})
+STRICT_DEFAULT_DEFERRED_GATES: tuple[str, ...] = ("lint", "test", "security")
+CAPABILITY_MAP_REL_PATH = "spec/CAPABILITY-MAP.md"
 
 DEFAULT_CAPABILITY_BY_LANG: dict[str, str] = {
     "py": "python-cli",
@@ -51,6 +54,7 @@ class InitRequest:
     deferred_gate_specs: tuple[str, ...]
     with_docs: bool
     dry_run: bool
+    profile: str = "standard"
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,7 @@ class InitProbe:
     constraints_exists: bool
     discovered_units: tuple[str, ...]
     detected_project_name: str | None = None
+    capability_map_exists: bool = False
 
 
 @dataclass(frozen=True)
@@ -192,8 +197,28 @@ def _default_constraints_md(repo_name: str) -> str:
     )
 
 
+def _default_capability_map_md(repo_name: str) -> str:
+    return "\n".join(
+        [
+            f"# CAPABILITY-MAP — `{repo_name}`",
+            "",
+            "| Module ID | Goal | Status |",
+            "| --- | --- | --- |",
+            "| M1 | Core slice | PENDING |",
+            "",
+        ]
+    )
+
+
 def build_init_plan(req: InitRequest, probe: InitProbe) -> tuple[InitPlan | None, Report | None]:
     """Validate init options, self-check the generated Schema v1 manifest, and plan file writes."""
+    if req.profile not in SUPPORTED_INIT_PROFILES:
+        return None, _protocol_error(
+            "PROTO_MANIFEST_INVALID",
+            MANIFEST_REL_PATH,
+            f"Unsupported --profile value: {req.profile!r}",
+            "Use --profile lite, standard, or strict",
+        )
     if req.repo_shape not in SUPPORTED_REPO_SHAPES:
         return None, _protocol_error(
             "PROTO_MANIFEST_INVALID",
@@ -367,13 +392,24 @@ def build_init_plan(req: InitRequest, probe: InitProbe) -> tuple[InitPlan | None
             entry["enableAtModule"] = d_mod
         gates[d_name] = entry
 
+    effective_with_docs = req.with_docs or req.profile == "strict"
+    if req.profile == "strict":
+        for gate_name in STRICT_DEFAULT_DEFERRED_GATES:
+            if gate_name not in gates:
+                gates[gate_name] = {"status": "deferred"}
+
+    if req.profile == "lite" and not effective_with_docs:
+        protected_paths: list[str] = []
+    else:
+        protected_paths = ["CONSTRAINTS.md"]
+
     manifest_dict: dict[str, Any] = {
         "schemaVersion": 1,
         "repoShape": req.repo_shape,
         "blueprint": req.blueprint,
         "languages": languages,
         "unitRoots": unit_roots,
-        "protectedPaths": ["CONSTRAINTS.md"],
+        "protectedPaths": protected_paths,
         "units": [
             {"path": path, "capabilities": list(capabilities), "ruleKey": key}
             for path, key in zip(unit_paths, rule_keys)
@@ -425,7 +461,7 @@ def build_init_plan(req: InitRequest, probe: InitProbe) -> tuple[InitPlan | None
     files_to_write: list[tuple[str, str]] = [(MANIFEST_REL_PATH, manifest_text)]
     planned_files: list[dict[str, Any]] = [{"path": MANIFEST_REL_PATH, "status": planned_status}]
 
-    if req.with_docs:
+    if effective_with_docs:
         if probe.agents_exists:
             planned_files.append({"path": "AGENTS.md", "status": "skipped_exists"})
         else:
@@ -436,6 +472,12 @@ def build_init_plan(req: InitRequest, probe: InitProbe) -> tuple[InitPlan | None
         else:
             files_to_write.append(("CONSTRAINTS.md", _default_constraints_md(req.repo_name)))
             planned_files.append({"path": "CONSTRAINTS.md", "status": planned_status})
+        if req.profile == "strict":
+            if probe.capability_map_exists:
+                planned_files.append({"path": CAPABILITY_MAP_REL_PATH, "status": "skipped_exists"})
+            else:
+                files_to_write.append((CAPABILITY_MAP_REL_PATH, _default_capability_map_md(req.repo_name)))
+                planned_files.append({"path": CAPABILITY_MAP_REL_PATH, "status": planned_status})
 
     return (
         InitPlan(
