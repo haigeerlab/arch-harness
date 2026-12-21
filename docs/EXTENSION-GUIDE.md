@@ -74,6 +74,8 @@ extensions/ext-<ecosystem>/
 ### 3.4 安全路径与只读默认
 
 - 任何涉及文件读写的扩展脚本，必须先规范化路径并拒绝穿越仓库根目录或经 symlink 逃逸；
+- 在 Python 3.13+ 中，`Path.resolve(strict=False)` 对循环软链不再抛 `RuntimeError`；对既有文件或软链做防逃逸校验时应使用 `resolve(strict=True)` 并同时捕获 `(OSError, RuntimeError)`，确保跨 Python 3.10–3.13 均保持 Fail-Closed 行为；
+- 多语言混编仓可同时挂载多个生态扩展（例如 `ext-go` + `ext-js-ts`），并通过各工具支持的作用域参数限定范围（`check-go-toolchain` / `check-py-toolchain` 用 `--target`，`check-go-purity` / `check-py-purity` 用 `--core-dir`，`ext-js-ts` 工具用 `--repo` / `--dist` 等），避免跨生态误扫或遍历 `node_modules/` 等非业务目录；
 - 涉及 `git diff` 基线或覆盖率报告解析时，遇到输入缺失或损坏应 Fail-Closed 返回退出码 `2`，严禁静默放行。
 
 ---
