@@ -77,8 +77,9 @@ def main(argv: list[str] | None = None) -> int:
         rel = Path(raw)
         if not raw or "\x00" in raw or raw.startswith("-") or rel.is_absolute() or ".." in rel.parts:
             return _emit([_finding("GO_PATH_INVALID", raw, 1, f"Invalid --core-dir '{raw}'", "Use a repository-relative path without '..' or leading '-'", action="PLAN_UPDATE")], status="PROTOCOL_ERROR", exit_code=2, as_json=args.json)
+        raw_cand = repo_root / rel
         try:
-            cand = (repo_root / rel).resolve()
+            cand = raw_cand.resolve(strict=raw_cand.is_symlink())
         except (OSError, RuntimeError) as exc:
             return _emit([_finding("GO_PATH_INVALID", raw, 1, f"Failed to resolve --core-dir '{raw}': {exc}", "Fix broken or looping symlink", action="STOP_AND_ASK_HUMAN")], status="PROTOCOL_ERROR", exit_code=2, as_json=args.json)
         if not cand.is_relative_to(repo_root):
@@ -86,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         if cand.is_dir():
             for go_file in sorted(cand.rglob("*.go")):
                 try:
-                    resolved_go = go_file.resolve()
+                    resolved_go = go_file.resolve(strict=True)
                 except (OSError, RuntimeError) as exc:
                     return _emit([_finding("GO_PATH_INVALID", go_file.name, 1, f"Failed to resolve Go file symlink: {exc}", "Fix broken or looping symlink", action="STOP_AND_ASK_HUMAN")], status="PROTOCOL_ERROR", exit_code=2, as_json=args.json)
                 if not resolved_go.is_relative_to(repo_root):

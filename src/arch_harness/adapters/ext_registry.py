@@ -50,7 +50,7 @@ def discover_extensions(ext_root: Path) -> tuple[dict[str, tuple[Path, Extension
         if child.name.startswith(".") or child.name == "__pycache__":
             continue
         try:
-            child_resolved = child.resolve()
+            child_resolved = child.resolve(strict=True)
             if not child_resolved.is_relative_to(root_resolved):
                 findings.append(
                     make_finding(
@@ -82,7 +82,7 @@ def discover_extensions(ext_root: Path) -> tuple[dict[str, tuple[Path, Extension
 
         rel_manifest = f"{child.name}/{EXTENSION_MANIFEST_NAME}"
         try:
-            manifest_resolved = manifest_path.resolve()
+            manifest_resolved = manifest_path.resolve(strict=True)
             if not manifest_resolved.is_relative_to(child_resolved) or not manifest_resolved.is_file():
                 findings.append(
                     make_finding(
@@ -116,7 +116,7 @@ def discover_extensions(ext_root: Path) -> tuple[dict[str, tuple[Path, Extension
         for tool in manifest.tools.values():
             entry_candidate = child_resolved / tool.entry
             try:
-                entry_resolved = entry_candidate.resolve()
+                entry_resolved = entry_candidate.resolve(strict=True)
                 if not entry_resolved.is_relative_to(child_resolved) or not entry_resolved.is_file():
                     findings.append(
                         make_finding(

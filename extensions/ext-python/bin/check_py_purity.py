@@ -115,7 +115,7 @@ def _resolve_core_dirs(repo_root: Path, requested: list[str]) -> tuple[list[Path
         resolved_dirs: list[Path] = []
         for cand in candidates:
             try:
-                resolved = cand.resolve()
+                resolved = cand.resolve(strict=True)
             except (OSError, RuntimeError) as exc:
                 return [], [_finding("PY_PATH_INVALID", cand.name, 1, f"Failed to resolve core dir: {exc}", "Fix broken or looping symlink", action="STOP_AND_ASK_HUMAN")]
             if not resolved.is_relative_to(repo_root):
@@ -128,8 +128,9 @@ def _resolve_core_dirs(repo_root: Path, requested: list[str]) -> tuple[list[Path
         rel = Path(raw)
         if not raw or "\x00" in raw or raw.startswith("-") or rel.is_absolute() or ".." in rel.parts:
             return [], [_finding("PY_PATH_INVALID", raw, 1, f"Invalid --core-dir '{raw}'", "Use a repository-relative path without '..' or leading '-'", action="PLAN_UPDATE")]
+        raw_cand = repo_root / rel
         try:
-            cand = (repo_root / rel).resolve()
+            cand = raw_cand.resolve(strict=raw_cand.is_symlink())
         except (OSError, RuntimeError) as exc:
             return [], [_finding("PY_PATH_INVALID", raw, 1, f"Failed to resolve --core-dir '{raw}': {exc}", "Fix broken or looping symlink", action="STOP_AND_ASK_HUMAN")]
         if not cand.is_relative_to(repo_root):
@@ -171,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     for core_dir in core_dirs:
         for py_file in sorted(core_dir.rglob("*.py")):
             try:
-                resolved_file = py_file.resolve()
+                resolved_file = py_file.resolve(strict=True)
             except (OSError, RuntimeError) as exc:
                 return _emit("check-py-purity", [_finding("PY_PATH_INVALID", py_file.name, 1, f"Failed to resolve Python file symlink: {exc}", "Fix broken or looping symlink", action="STOP_AND_ASK_HUMAN")], status="PROTOCOL_ERROR", exit_code=2, as_json=args.json)
             if not resolved_file.is_relative_to(repo_root):
