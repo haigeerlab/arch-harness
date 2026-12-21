@@ -1,6 +1,6 @@
 # 通用前端 UI 最低交付基线（`FRONTEND-UI-BASELINE`）
 
-> 本基线面向 `extensions/ext-js-ts` 生态下的所有浏览器 UI 项目（如 `react-spa` / `vue-spa` / `ssr-app` / `host-embedded`）。
+> 本基线面向 `extensions/ext-js-ts` 生态下的所有浏览器 UI 项目（如 `react-spa` / `vue-spa` / `ssr-app` / `host-embedded`），配套 [COMPATIBILITY-AND-TARGET.template.md](./COMPATIBILITY-AND-TARGET.template.md) 与 [DESIGN-SYSTEM.template.md](./DESIGN-SYSTEM.template.md) 使用。
 > 采用 **「质量目标 + 适用条件 + 推荐默认做法」** 结构，将质量目标与具体实现手段解耦；纯同步工具或无服务端应用仅需满足适用条目，未适用条目须显式标注 `N/A` 及理由。
 
 ---
@@ -12,7 +12,7 @@
 | **U0-1** | **核心状态完备** | 页面或组件存在对应数据、校验或异步状态 | 提供空态（附引导或示例入口）、数据态、可恢复错态（明确目标语言文案；涉及实时输入校验时**空串保持静默、用户重新输入时立即清除上一轮残留错误**）；仅在存在异步过程时提供局部加载/处理中态（纯同步工具标 `N/A`） |
 | **U0-2** | **容错兜底与未找到页** | 所有浏览器 UI（`404` 仅限含客户端路由的应用） | 捕获未处理渲染异常并呈现可恢复降级视图（React 可用 `ErrorBoundary`，Vue 可用 `onErrorCaptured` / `errorHandler`）；含路由应用提供 `404` 兜底页并将焦点置于主标题 |
 | **U0-3** | **交互防呆** | 存在有副作用操作、实时校验或破坏性操作时 | 提交/生成/导出等有副作用动作提供禁用或幂等防连点保护；实时输入校验推荐 `250–350ms` 防抖（或按 blur 校验）；不可逆/清空动作提供二次确认或 `Undo` |
-| **U0-4** | **视口适配与布局清晰** | 所有浏览器 UI | 在桌面（推荐 `1440×900`）与移动（推荐 `375×812`）视口无页面级横向溢出；多栏桌面/Web 应用推荐**固定侧栏 + 主内容区独立纵向滚动**（避免长页滚丢导航）；指标卡片/长键值加 `overflow-wrap: anywhere`，原生 `<select>` 预留右侧呼吸内边距（避免箭头撞字）；仅靠页面级 `scrollWidth` 易漏检子容器局部穿框与标题截断，建议补充容器级溢出检查；画布/图表类应用确保初始及新增关键节点处于可视视野内（如 `fit-to-view` 或紧凑初始坐标） |
+| **U0-4** | **视口适配与布局清晰** | 所有浏览器 UI | 按项目在 `docs/COMPATIBILITY-AND-TARGET.md` 声明的 `Viewport Profile`（`desktop-only` / `mobile-first` / `responsive-dual`；未声明 Profile 的存量项目默认沿用 `1440×900` 与 `375×812`）执行对应视口验收，确保无页面级横向溢出；断点与栏数切换规则必须在 `docs/DESIGN-SYSTEM.md` 写死；多栏桌面/Web 应用推荐**固定侧栏 + 主内容区独立纵向滚动**（避免长页滚丢导航）；指标卡片/长键值加 `min-width: 0; overflow-wrap: anywhere`，原生 `<select>` 预留右侧呼吸内边距（避免箭头撞字）；仅靠页面级 `scrollWidth` 易漏检子容器局部穿框与标题截断，建议补充容器级溢出检查；画布/图表类应用确保初始及新增关键节点处于可视视野内（如 `fit-to-view` 或紧凑初始坐标） |
 | **U0-5** | **运行态可用与资源洁净** | 所有交付的生产构建产物（如 `dist/`） | 生产预览下零未捕获页面异常（`pageerror` / `unhandledrejection`）、零非预期同源 `4xx/5xx` 资源请求（含有效 favicon，如内联 SVG data URI）；`console.error`、主动取消请求及离线外部资源错误应分类报告，仅预期负向测试允许白名单豁免 |
 | **U0-6** | **动效、微交互与无障碍** | 所有交互式 UI | 推荐 4 类微交互：① 面板/弹窗/抽屉/主题切换柔和过渡（参考 `150–220ms ease-out`）；② 复制/保存/撤销即时反馈与按压态；③ 列表增删或画布实体操作保持视觉连续性；④ 仅动画 `transform`/`opacity` 并尊重 `@media (prefers-reduced-motion: reduce)`。支持 `Tab`/`Enter`/`Esc` 键盘流转、弹窗锁焦与归位及清晰可见焦点环 |
 | **U0-7** | **视觉克制（反廉价默认样式）** | 所有浏览器 UI | 避免无产品依据的大面积霓虹渐变与重投影；避免用 Emoji 替代功能图标；禁止仅靠颜色孤立传达成功/警告/错误状态（应同时配文案或图标） |
