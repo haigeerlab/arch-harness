@@ -2,6 +2,21 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.4.0] - 2026-12-21
+
+完成分阶段门禁、L1 通用 `TEST-PLAN` 核销、`spec-guard` 5 列能力图互通，以及 `protectedPaths` 通配与门禁失败脱敏输出增强：
+
+### 新增
+
+- **分阶段门禁、L1 通用 `TEST-PLAN` 与按需证据核销**（#19）：
+  - `init --profile strict` 生成同时兼容 `spec-guard` 严格解析器与 `parse_passed_modules()` 的 5 列 `spec/CAPABILITY-MAP.md`（`Module id | Responsibility | Depends on | Milestone | Status` + `Build order:`，默认模块 ID 为 `core-slice`）。
+  - `.harness/manifest.json` 的 `gates.<name>` 新增可选 `stage`（`module` 默认 / `milestone` / `final`）；`floor_rules.py` 按 `module < milestone < final` 拦截所有既有门禁（含 `deferred` 与 `enabled`）的阶段放宽或非法值。
+  - 新增纯零 I/O 的 `core/test_plan_rules.py` 与随包分发的 L1 通用 `src/arch_harness/templates/TEST-PLAN.template.md`，并新增诊断码 `TP_ENTRY_UNRESOLVED` / `TP_REFERENCE_MISSING` / `TP_EVIDENCE_MISSING`。
+  - `gate` 与 `check` 新增可选 `--stage module|milestone|final`（与 `--only` 互斥，遵循 F07 纯 JSON stdout）；`check` 新增本地 opt-in `--verify-evidence` 核验被 `.gitignore` 的媒体证据文件存在、非空且无 symlink 逃逸。
+- **`protectedPaths` 目录前缀/单段通配与门禁失败脱敏 `outputTail`**（#18）：
+  - 支持 `protectedPaths` 目录前缀与单段通配匹配规则，并同步更新 `docs/GLOSSARY.md`。
+  - 门禁失败时附带先脱敏（含多行 PEM 私钥整块掩码）后截断（`<= 2048`）的 `outputTail`，方便排查失败根因且不泄露明文密钥。
+
 ## [0.3.1] - 2026-12-21
 
 完成 UI 真浏览器自检闭环强化、共享原语去重瘦身与模板 Token 减重：
