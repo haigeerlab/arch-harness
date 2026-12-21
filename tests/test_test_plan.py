@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import unittest
 
 from arch_harness.core.test_plan_rules import (
@@ -111,6 +112,39 @@ class TestPlanRulesTests(unittest.TestCase):
         self.assertEqual([f.code for f in ev_findings], ["TP_EVIDENCE_MISSING", "TP_EVIDENCE_MISSING"])
         self.assertTrue(any("S2" in f.message for f in ev_findings))
         self.assertTrue(any("S4" in f.message for f in ev_findings))
+
+    def test_bundled_templates_parse_cleanly_without_leakage(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        l1_text = (repo_root / "src/arch_harness/templates/TEST-PLAN.template.md").read_text(encoding="utf-8")
+        l1_entries = parse_test_plan_entries(l1_text)
+        self.assertEqual([e.entry_id for e in l1_entries], ["FN-01", "SC-01", "IX-01", "S1", "S2"])
+
+        fe_text = (repo_root / "extensions/ext-js-ts/templates/TEST-PLAN.template.md").read_text(encoding="utf-8")
+        fe_entries = parse_test_plan_entries(fe_text)
+        self.assertEqual(
+            [e.entry_id for e in fe_entries],
+            [
+                "FN-01",
+                "SC-01",
+                "IX-01",
+                "TP-01",
+                "TP-02",
+                "TP-03",
+                "TP-04",
+                "TP-05",
+                "TP-COMPAT-01",
+                "S1",
+                "S2",
+                "S3",
+                "S4",
+                "SEC-01",
+                "SEC-02",
+                "SEC-03",
+                "REL-01",
+                "REL-02",
+                "REL-03",
+            ],
+        )
 
 
 if __name__ == "__main__":
