@@ -13,7 +13,7 @@ MANIFEST_REL_PATH = ".harness/manifest.json"
 
 SUPPORTED_REPO_SHAPES = frozenset({"single", "workspace"})
 SUPPORTED_BLUEPRINTS = frozenset({"slgh", "contract-core"})
-SUPPORTED_LANGUAGES = frozenset({"ts", "js", "py", "php", "rs", "cs", "gd"})
+SUPPORTED_LANGUAGES = frozenset({"ts", "js", "py", "php", "rs", "cs", "gd", "go"})
 SUPPORTED_GATE_STATUSES = frozenset({"deferred", "enabled"})
 
 TOP_LEVEL_KEYS = frozenset(

@@ -68,6 +68,16 @@ class ManifestTests(unittest.TestCase):
         assert ws is not None
         self.assertEqual(ws.gates["lint"].command, "echo ok")
 
+    def test_accepts_go_language(self) -> None:
+        data = valid_single()
+        data["languages"] = ["go"]
+        data["units"][0]["capabilities"] = ["go-core"]
+        manifest, errors = parse_manifest(data)
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(manifest)
+        assert manifest is not None
+        self.assertEqual(manifest.languages, ("go",))
+
     def test_rejects_missing_required_and_unknown_key(self) -> None:
         data = valid_single()
         del data["languages"]

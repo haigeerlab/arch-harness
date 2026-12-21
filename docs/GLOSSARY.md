@@ -28,7 +28,7 @@
 | `schemaVersion` | `int` | 是 | 固定 `1`（严格排除 `bool`）；其他值报 `PROTO_SCHEMA_UNSUPPORTED` |
 | `repoShape` | `enum` | 是 | `"single"` \| `"workspace"` |
 | `blueprint` | `string` | 是 | 非空 kebab-case（M1 已支持 `"slgh"`、`"contract-core"`；未知值报 `PROTO_BLUEPRINT_UNKNOWN`） |
-| `languages` | `string[]` | 是 | 非空数组，元素须在内置语言集合内（M1 内置：`ts`, `js`, `py`, `php`, `rs`, `cs`, `gd`） |
+| `languages` | `string[]` | 是 | 非空数组，元素须在内置语言集合内（内置：`ts`, `js`, `py`, `php`, `rs`, `cs`, `gd`, `go`） |
 | `unitRoots` | `string[]` | 是 | 非空安全 POSIX 子集数组（仅允许 `"."` 与 `<clean_rel_dir>/*`）；`single` 固定为 `["."]`；严禁绝对路径、`..` 与其他通配符 |
 | `protectedPaths` | `string[]` | 是 | A 档受保护仓库相对路径列表，默认仅放 `["CONSTRAINTS.md"]`（`.harness/manifest.json` 走字段级权限判定） |
 | `units[]` | `object[]` | 是 | 每个元素含 `path`（唯一相对目录；`single` 仅允许唯一 `"."`；`workspace` 须匹配 `unitRoots`）、`capabilities`（非空字符串数组）、`ruleKey`（唯一非空字符串） |
@@ -75,7 +75,7 @@ M1 顶层 JSON `status` 收敛为 **4 态**：`PASS` · `FAIL` · `SKIPPED` · `
 | `PROTO_SCHEMA_UNSUPPORTED` | `preflight` | `blocking` | `A` | `STOP_AND_ASK_HUMAN` | `schemaVersion != 1` |
 | `PROTO_BLUEPRINT_UNKNOWN` | `preflight` | `blocking` | `B` | `PLAN_UPDATE` | `blueprint` 不在 M1 支持集合内 |
 | `FLR_PROTECTED_PATH_TOUCHED` | `floor` | `blocking` | `A` | `STOP_AND_ASK_HUMAN` | 修改 `protectedPaths` 或触发 `manifest.json` A 档裁判字段变更 |
-| `FLR_SUPPRESSION_ADDED` | `floor` | `blocking` | `C` | `AUTO_FIXABLE` | 新增 6 语言压制注释 |
+| `FLR_SUPPRESSION_ADDED` | `floor` | `blocking` | `C` | `AUTO_FIXABLE` | 新增 7 语言压制注释 |
 | `FLR_SECRET_SUSPECT` | `floor` | `blocking` | `C` | `AUTO_FIXABLE` | 疑似硬编码密钥（强制脱敏掩码输出） |
 | `FLR_TODO_ADDED` | `floor` | `warn` | `C` | `AUTO_FIXABLE` | 新增注释内 `TODO:` / `FIXME:` |
 | `FLR_EMPTY_BLOCK_SUSPECT` | `floor` | `warn` | `C` | `AUTO_FIXABLE` | 启发式疑似空 `catch {}` / `except: pass` |

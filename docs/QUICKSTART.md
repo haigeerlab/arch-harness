@@ -66,7 +66,7 @@ arch-harness evolve --json
 安全说明：
 - 若 `.harness/manifest.json` 已存在，`init` 即使带 `--dry-run` 也会返回 `INIT_TARGET_EXISTS`（退出码 `1`），绝不静默覆盖；
 - `--with-docs` 仅在缺失时生成符合预算的最小 `AGENTS.md` 与 `CONSTRAINTS.md`，已存在的文件自动标为 `skipped_exists` 并保留原样；
-- `single` 形态的 `ruleKey` 按 `--rule-key` > `package.json`（自动去除 `@scope/` 前缀）/`pyproject.toml` `[project].name` > 目录名顺序推导；
+- `single` 形态的 `ruleKey` 按 `--rule-key` > `package.json`（自动去除 `@scope/` 前缀）/`pyproject.toml` `[project].name` / `go.mod` `module`（自动跳过 `/v2` 等主版本后缀） > 目录名顺序推导；
 - `floor` 放行首次建仓新增受保护文件（如初始创建 `CONSTRAINTS.md`，其新增行仍照常接受密钥与压制扫描），但提交入库后的任何修改、删除或重命名均触发 A 档 `FLR_PROTECTED_PATH_TOUCHED` 拦截；
 - `--gate NAME=COMMAND` 无 shell 元字符时自动拆为推荐的 `string[]`（argv 直传），含管道/重定向等元字符时保留为 `string`（经 `/bin/sh -c` 执行）。
 

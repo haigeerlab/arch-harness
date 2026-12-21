@@ -18,6 +18,8 @@ _DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLL
 _FILE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
 _TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$")
 _TOML_NAME_RE = re.compile(r"""^\s*name\s*=\s*(?P<q>["'])(?P<val>[^"']+)(?P=q)\s*(?:#.*)?$""")
+_GO_MODULE_RE = re.compile(r"""^\s*module\s+(?:"(?P<quoted>[^"]*)"|(?P<bare>[^\s"]+))(?:\s*//.*)?$""")
+_GO_MAJOR_VER_RE = re.compile(r"^v\d+$")
 
 
 def is_safe_write_target(repo_root: Path, rel_path: str) -> tuple[Path | None, str | None]:
@@ -54,7 +56,7 @@ def is_safe_write_target(repo_root: Path, rel_path: str) -> tuple[Path | None, s
 
 
 def _detect_project_name(root_resolved: Path) -> str | None:
-    """Safely detect project name from package.json or pyproject.toml [project] (Python 3.10 stdlib)."""
+    """Safely detect project name from package.json, pyproject.toml [project], or go.mod."""
     pkg_target, _ = is_safe_write_target(root_resolved, "package.json")
     if pkg_target is not None and pkg_target.is_file():
         try:
@@ -81,6 +83,30 @@ def _detect_project_name(root_resolved: Path) -> str | None:
                     name_match = _TOML_NAME_RE.match(line)
                     if name_match and name_match.group("val").strip():
                         return name_match.group("val").strip()
+        except (OSError, UnicodeDecodeError, ValueError):
+            pass
+
+    go_target, _ = is_safe_write_target(root_resolved, "go.mod")
+    if go_target is not None and go_target.is_file():
+        try:
+            text = go_target.read_text(encoding="utf-8")
+            for line in text.splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("//"):
+                    continue
+                mod_match = _GO_MODULE_RE.match(line)
+                if mod_match:
+                    mod_path = (mod_match.group("quoted") or mod_match.group("bare") or "").strip()
+                    parts = [part for part in mod_path.split("/") if part]
+                    if len(parts) >= 2 and _GO_MAJOR_VER_RE.match(parts[-1]):
+                        candidate = parts[-2]
+                    elif parts:
+                        candidate = parts[-1]
+                    else:
+                        candidate = ""
+                    if candidate:
+                        return candidate
+                    break
         except (OSError, UnicodeDecodeError, ValueError):
             pass
     return None
