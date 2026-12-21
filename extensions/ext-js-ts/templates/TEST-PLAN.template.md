@@ -1,6 +1,6 @@
 # 测试方案与交付验收索引模板（`TEST-PLAN`）
 
-> 本文件作为 `docs/TEST-PLAN.md` 的轻量可追溯验收索引，配套 [FRONTEND-UI-BASELINE.md](./FRONTEND-UI-BASELINE.md) 使用。
+> 本文件作为 `docs/TEST-PLAN.md` 的轻量可追溯验收索引，配套 [FRONTEND-UI-BASELINE.md](./FRONTEND-UI-BASELINE.md) 与 [RELEASE-SECURITY-BASELINE.md](./RELEASE-SECURITY-BASELINE.md) 使用。
 > 每条核心交互须指定**单一主归属测试层级**与真实测试引用路径（或 `N/A` 理由），禁止无证据口头勾选 `PASS`。
 
 ---
@@ -15,9 +15,9 @@
 
 ---
 
-## 2. 四象限单模块交互矩阵
+## 2. 五象限单模块交互与安全矩阵
 
-> 四象限：`正向主链路` / `脏输入与中途态` / `重复与异常防呆` / `视口与键盘无障碍`。
+> 五象限：`正向主链路` / `脏输入与中途态` / `重复与异常防呆` / `视口与键盘无障碍` / `安全与恶意输入（Abuse Case & 旧数据兼容）`。
 
 | ID | 所属模块 | 象限 | 适用条件 | 用户目标与可观察结果 | 主归属层级 | 测试引用路径或 `N/A` 理由 | 状态 |
 |---|---|---|---|---|---|---|---|
@@ -25,6 +25,7 @@
 | `TP-02` | `<Mx>` | 脏输入与中途态 | `<如实时校验>` | `输入中途不闪红错；空串静默；报错后重输立即清旧错` | `组件/状态集成层` | `<tests/...>` | `PENDING` |
 | `TP-03` | `<Mx>` | 重复与异常防呆 | `<有副作用/破坏性操作>` | `快速连点不重复触发副作用；危险操作可确认或 Undo` | `组件/状态集成层` | `<tests/...>` | `PENDING` |
 | `TP-04` | `<Mx>` | 视口与键盘无障碍 | `所有浏览器 UI` | `桌面 1440×900 与移动 375×812 无横向溢出；Tab/Enter/Esc 焦点合规` | `原生浏览器冒烟 / E2E 层` | `<tests/...>` | `PENDING` |
+| `TP-05` | `<Mx>` | 安全与恶意输入（Abuse Case & 旧数据兼容） | `<接收外部输入/导入导出/持久化>` | `XSS 与 javascript: 载荷不执行；导入 JSON 过滤 __proto__；旧版或损坏 localStorage 不白屏` | `<核心单测 / 组件集成 / 浏览器冒烟>` | `<tests/...>` | `PENDING` |
 
 ---
 
@@ -59,6 +60,24 @@
 | `S2` | `<核心编辑/表单/列表交互与异常恢复>` | `<M2, M3>` | `清单, 录屏` | `PENDING` | `- / -` | `-` | `-` |
 | `S3` | `<导入导出、持久化与刷新还原>` | `<M2, M4>` | `清单` | `PENDING` | `- / -` | `-` | `-` |
 | `S4` | `<双视口响应式布局与移动端操作>` | `<M3, M4>` | `截图` | `PENDING` | `- / -` | `-` | `-` |
+
+### 3.4 上线安全与非 UI 出厂门禁核销
+
+> 本核销块完整继承第 3.2 节统一证据基准（`commitSha` / `buildId` / `executedAt` / `environment` / `sceneIds`），按 [RELEASE-SECURITY-BASELINE.md](./RELEASE-SECURITY-BASELINE.md) 的累计分级（`L0 ⊂ L1 ⊂ L2`）执行。
+> - **`验证方式`**（`auto` / `manual`）与 **`结果状态`**（`PENDING` / `PASS` / `FAIL` / `BLOCKED` / `N/A`）必须分列，严禁将 `manual` 当作完成状态；
+> - `SEC-01` 首次基线与 `MS-Final` 必跑 `--scan-mode full`；若 `SEC-03` 存在超限未扫 `unverified[]` 产物，不得直接口头标 `PASS`；
+> - 若启用 `--allow-html-sink`，须在此记录批准依据、消毒库配置与回归测试引用。
+
+- **本次适用累计等级**：`<L0 / L1 / L2>` ｜ **统一证据基准**：继承第 3.2 节全部 5 字段（`commitSha`、`buildId`、`executedAt`、`environment`、`sceneIds`）
+
+| 编号 | 扫描模式与基准 | 验证方式（`auto`/`manual`） | 结果状态 | `unverified` / 豁免批准依据 | 报告引用路径 | 备注 / `N/A` 或 `BLOCKED` 理由 |
+|---|---|---|---|---|---|---|
+| `SEC-01` | `static / full`（`HEAD`） | `auto` | `PENDING` | `<无 或 --allow-html-sink 依据+消毒测试>` | `-` | `-` |
+| `SEC-02` | `supply-chain` + 原生 `audit` | `auto` | `PENDING` | `-` | `-` | `-` |
+| `SEC-03` | `dist`（`buildId`） | `auto` | `PENDING` | `<无 或 超限产物核销结论>` | `-` | `-` |
+| `REL-01` | `axe-core` + 读屏走查 | `auto` / `manual` | `PENDING` | `-` | `-` | `读屏未测须显式标 PENDING/BLOCKED` |
+| `REL-02` | 包体预算断言 | `auto` | `PENDING` | `-` | `-` | `-` |
+| `REL-03` | 旧版存储夹具 + `knip` | `auto` | `PENDING` | `-` | `-` | `-` |
 
 ---
 
@@ -100,6 +119,17 @@
 |---|---|---|---|---|---|---|---|
 | `S1` | 首次打开、编辑表单报错后重输清错并提交保存 | `M2, M3` | `截图, 清单, 录屏` | `PASS` | `0 / 0` | `artifacts/s1-shot.png`, `artifacts/s1-asserts.json`, `artifacts/s1-demo.mp4` (`abc1234`) | 多证据累计均通过 |
 | `S2` | 后端接口 `401` 跳转登录页 | `-` | `清单` | `N/A` | `- / -` | `-` | 纯本地离线应用，无后端与认证 |
+
+**第 5 象限（安全与恶意输入）与上线安全核销行示例**：
+
+| ID | 所属模块 | 象限 | 适用条件 | 用户目标与可观察结果 | 主归属层级 | 测试引用路径或 `N/A` 理由 | 状态 |
+|---|---|---|---|---|---|---|---|
+| `TP-05` | `M2` | 安全与恶意输入（Abuse Case & 旧数据兼容） | Markdown 预览与导入 | `<img src=x onerror=alert(1)>` 与 `javascript:` 不执行；损坏旧版 `localStorage` 回退默认文档 | `核心单测` + `组件/状态集成层` | `tests/security.test.ts` | `PASS` |
+
+| 编号 | 扫描模式与基准 | 验证方式 | 结果状态 | `unverified` / 豁免批准依据 | 报告引用路径 | 备注 |
+|---|---|---|---|---|---|---|
+| `SEC-01` | `static / full`（`abc1234`） | `auto` | `PASS` | `--allow-html-sink src/ui/Preview.tsx`（DOMPurify 白名单消毒，回归见 `tests/security.test.ts`） | `artifacts/sec-static.json` | 已复核消毒配置 |
+| `SEC-03` | `dist`（`dist-2026-12-21-01`） | `auto` | `PASS` | 无超限跳过产物；零 `*.map`、零私钥泄漏 | `artifacts/sec-dist.json` | 已绑定同一 `buildId` |
 
 ### 5.2 示例：正常无偏离模块核销表（`M2`）
 
