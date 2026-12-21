@@ -23,6 +23,11 @@
       "entry": "bin/check-js-ghost-config.mjs",
       "description": "Detect ghost references in tsconfig, workspaces, and ESLint flat configs."
     },
+    "check-ui-consistency": {
+      "runtime": "node",
+      "entry": "bin/check-ui-consistency.mjs",
+      "description": "Static UI token drift, stylesheet bloat, reduced-motion, and raw UI library import checks."
+    },
     "generate-eslint-rules": {
       "runtime": "node",
       "entry": "bin/generate-eslint-rules.mjs",

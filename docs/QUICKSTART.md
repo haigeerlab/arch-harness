@@ -148,4 +148,19 @@ jobs:
 - `CONSTRAINTS.md`（若存在）：自动校验 `<= 40` 行且规则条数 `<= 15`，并默认纳入 `protectedPaths` 监控；
 - `spec/CAPABILITY-MAP.md`（若存在）：仅只读解析状态列；当 `enableAtModule` 对应模块进入 `PASS` 后，若门禁仍为 `deferred`，`structure` 与 `evolve` 将阻断并提示晋级为 `enabled`。
 
+---
+
+## 7. 开工前置：跨栈兼容版本基线默认预设与视口契约
+
+> 本节为立项流程与模板契约（不会修改 `arch-harness init` 主板逻辑）。详细填写表与机器配置核销清单见 [COMPATIBILITY-AND-TARGET.template.md](../extensions/ext-js-ts/templates/COMPATIBILITY-AND-TARGET.template.md)。
+
+| 软件形态 | 默认预设（未指定时生效） | 机器配置文件 |
+|---|---|---|
+| **Web 产品** | `Chrome >= 114, Edge >= 114, Safari >= 16.4, Firefox >= 115`（Baseline Widely Available） | `browserslist` / `build.target` / `tsconfig` |
+| **桌面端** | `macOS >= 13`, `Windows 10 21H2+`, `Ubuntu 22.04+`（Tauri/Wails WKWebView 锚定 Safari） | `wails.json` / `tauri.conf.json` / Electron + `browserslist` |
+| **移动 App** | `iOS >= 16`, `Android API >= 29`（Android 10） | `IPHONEOS_DEPLOYMENT_TARGET` / `minSdkVersion` |
+| **后端 / CLI / SDK** | `Node >= 20 LTS` / `Python >= 3.10` / `Go >= 1.22` / `Rust MSRV 1.80`（含 OS 与 DB 最低版） | `engines` / `requires-python` / `go.mod` / `rust-version` |
+
+- Web/UI 项目立项须显式三选一 **`Viewport Profile`**（`desktop-only` / `mobile-first` / `responsive-dual`），验收视口与所选档位绑定；存量未声明项目默认沿用 `1440×900` + `375×812`。
+
 完整字段与诊断码真值表见 [GLOSSARY.md](./GLOSSARY.md)，架构与算法见 [ARCHITECTURE.md](./ARCHITECTURE.md)。

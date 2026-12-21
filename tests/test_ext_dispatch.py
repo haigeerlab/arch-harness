@@ -178,6 +178,20 @@ class ExtDispatchTests(unittest.TestCase):
             self.assertEqual(miss_rt.returncode, 2, msg=miss_rt.stdout + miss_rt.stderr)
             self.assertEqual(json.loads(miss_rt.stdout)["findings"][0]["code"], "EXT_RUNTIME_MISSING")
 
+            # Verify check-ui-consistency is registered and forwards exit codes 0/1/2
+            ext_list_payload = json.loads(_run_cli("ext", "list", "--json", cwd=Path(tmp)).stdout)
+            js_entry = next(item for item in ext_list_payload["extensions"] if item["name"] == "ext-js-ts")
+            self.assertIn("check-ui-consistency", [t["name"] for t in js_entry["tools"]])
+            ui_repo = Path(tmp) / "sample-ui"
+            (ui_repo / "src").mkdir(parents=True)
+            (ui_repo / "src" / "bad.css").write_text(".a { color: #ff0000; }\n", encoding="utf-8")
+            ui_warn = _run_cli("ext", "run", "ext-js-ts", "check-ui-consistency", "--", "--repo", str(ui_repo), "--scan-mode", "full", "--json", cwd=Path(tmp))
+            self.assertEqual(ui_warn.returncode, 0, msg=ui_warn.stdout + ui_warn.stderr)
+            ui_strict = _run_cli("ext", "run", "ext-js-ts", "check-ui-consistency", "--", "--repo", str(ui_repo), "--scan-mode", "full", "--strict-tokens", "--json", cwd=Path(tmp))
+            self.assertEqual(ui_strict.returncode, 1, msg=ui_strict.stdout + ui_strict.stderr)
+            ui_bad = _run_cli("ext", "run", "ext-js-ts", "check-ui-consistency", "--", "--repo", str(ui_repo), "--scan-mode", "invalid", "--json", cwd=Path(tmp))
+            self.assertEqual(ui_bad.returncode, 2, msg=ui_bad.stdout + ui_bad.stderr)
+
             # End-to-end inside `arch-harness gate` via shim on PATH
             shim_dir = Path(tmp) / "shim"
             shim_dir.mkdir()
