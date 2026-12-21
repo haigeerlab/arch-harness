@@ -7,7 +7,12 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from arch_harness.core.manifest import MANIFEST_REL_PATH, Manifest
+from arch_harness.core.manifest import (
+    MANIFEST_REL_PATH,
+    Manifest,
+    is_protected_pattern_wildcard,
+    protected_path_matches,
+)
 from arch_harness.core.report import Finding, make_finding
 
 _DIFF_HEADER_RE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
@@ -266,6 +271,25 @@ def mask_secret(value: str) -> str:
     return f"{value[:2]}***{value[-2:]}"
 
 
+def redact_text_secrets(text: str) -> str:
+    """Mask suspected hardcoded secrets inside arbitrary text (F06 helper)."""
+    result = text
+    for label, secret_re in _SECRET_PATTERNS:
+        def _replace(match: re.Match[str], _label: str = label) -> str:
+            token = match.group(1) if match.lastindex else match.group(0)
+            if _label == "Credential Assignment" and _is_placeholder(token):
+                return match.group(0)
+            masked = mask_secret(token)
+            if match.lastindex:
+                start, end = match.span(1)
+                whole_start = match.start(0)
+                return match.group(0)[: start - whole_start] + masked + match.group(0)[end - whole_start :]
+            return masked
+
+        result = secret_re.sub(_replace, result)
+    return result
+
+
 def _is_placeholder(value: str) -> bool:
     lowered = value.lower()
     return any(marker in lowered for marker in _PLACEHOLDER_MARKERS)
@@ -370,7 +394,7 @@ def evaluate_floor(
 ) -> list[Finding]:
     """Run all M1 high-confidence text/diff floor checks."""
     findings: list[Finding] = []
-    protected_set = set(manifest.protected_paths)
+    protected_patterns = manifest.protected_paths
     created_set = set(diff.created_paths)
     manifest_touched = False
 
@@ -378,8 +402,11 @@ def evaluate_floor(
         if path == MANIFEST_REL_PATH:
             manifest_touched = True
             continue
-        if path in protected_set:
-            if path in created_set:
+        matched_patterns = [pat for pat in protected_patterns if protected_path_matches(path, pat)]
+        if matched_patterns:
+            # Allow brand-new creation of exact single files (e.g., initial CONSTRAINTS.md),
+            # but always block any change/creation matching directory prefixes or filename globs.
+            if path in created_set and not any(is_protected_pattern_wildcard(pat) for pat in matched_patterns):
                 continue
             findings.append(
                 make_finding(

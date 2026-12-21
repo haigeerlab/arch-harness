@@ -140,6 +140,85 @@ def validate_unit_root(raw: Any) -> tuple[str | None, str | None]:
     return None, "only '.' or '<dir>/*' safe POSIX subset is supported"
 
 
+def validate_protected_path_pattern(raw: Any) -> tuple[str | None, str | None]:
+    """Validate safe Tier-A protectedPaths pattern: exact path, trailing-'/' dir prefix, or single-segment '*' glob."""
+    if not isinstance(raw, str):
+        return None, "must be a string"
+    if raw == "":
+        return None, "must not be empty"
+    if "\x00" in raw:
+        return None, "must not contain NUL byte"
+    if "\\" in raw:
+        return None, "must use POSIX '/' separators"
+    if raw.startswith("/") or _DRIVE_PREFIX_RE.match(raw):
+        return None, "must be a relative path"
+    if "//" in raw:
+        return None, "must not contain '//'"
+    if raw.endswith("/"):
+        prefix = raw[:-1]
+        if any(ch in _GLOB_META_CHARS for ch in prefix):
+            return None, "directory prefix must not contain wildcard characters"
+        clean_prefix, err = validate_relative_path(prefix, allow_dot=False)
+        if err is not None:
+            return None, f"invalid directory prefix: {err}"
+        return f"{clean_prefix}/", None
+    if any(ch in _GLOB_META_CHARS for ch in raw):
+        if any(ch in "?[]{}" for ch in raw):
+            return None, "only '*' wildcard is supported in the final filename segment"
+        dir_part, sep, base_part = raw.rpartition("/")
+        if sep:
+            if any(ch in _GLOB_META_CHARS for ch in dir_part):
+                return None, "wildcards are only permitted in the final filename segment"
+            clean_dir, derr = validate_relative_path(dir_part, allow_dot=False)
+            if derr is not None:
+                return None, f"invalid directory prefix: {derr}"
+        else:
+            clean_dir = ""
+        if base_part in ("", ".", "..", "*"):
+            return None, "filename glob must not be bare '*' or empty"
+        if "**" in base_part:
+            return None, "recursive '**' wildcard is not supported"
+        return (f"{clean_dir}/{base_part}" if clean_dir else base_part), None
+    return validate_relative_path(raw, allow_dot=False)
+
+
+def is_protected_pattern_wildcard(pattern: str) -> bool:
+    """Return True when a validated protectedPaths entry is a dir prefix or filename glob."""
+    return pattern.endswith("/") or ("*" in pattern)
+
+
+def _match_single_segment_star(text: str, pattern: str) -> bool:
+    """Pure lexical matcher for a filename segment containing '*' without regex or fnmatch."""
+    parts = pattern.split("*")
+    if len(parts) == 1:
+        return text == pattern
+    if not text.startswith(parts[0]):
+        return False
+    pos = len(parts[0])
+    for middle in parts[1:-1]:
+        idx = text.find(middle, pos)
+        if idx == -1:
+            return False
+        pos = idx + len(middle)
+    suffix = parts[-1]
+    if not suffix:
+        return True
+    return text.endswith(suffix) and len(text) - len(suffix) >= pos
+
+
+def protected_path_matches(rel_path: str, pattern: str) -> bool:
+    """Return True if a repo-relative path matches a validated protectedPaths pattern."""
+    if pattern.endswith("/"):
+        return rel_path.startswith(pattern)
+    if "*" in pattern:
+        pat_dir, _, pat_base = pattern.rpartition("/")
+        path_dir, _, path_base = rel_path.rpartition("/")
+        if pat_dir != path_dir:
+            return False
+        return _match_single_segment_star(path_base, pat_base)
+    return rel_path == pattern
+
+
 def unit_matches_root(unit_path: str, unit_root: str) -> bool:
     """Return True if unit_path lexically matches the validated unit_root."""
     if unit_root == ".":
@@ -725,13 +804,13 @@ def parse_manifest(data: Any) -> tuple[Manifest | None, list[Finding]]:
         if parsed_pp is not None:
             cleaned_pp: list[str] = []
             for idx, item in enumerate(parsed_pp):
-                clean_pp, perr = validate_relative_path(item, allow_dot=False)
+                clean_pp, perr = validate_protected_path_pattern(item)
                 if perr is not None or clean_pp is None:
                     findings.append(
                         _err(
                             "PROTO_MANIFEST_INVALID",
                             f"Invalid 'protectedPaths[{idx}]' ({item!r}): {perr}",
-                            "Use normalized repository-relative paths in 'protectedPaths'",
+                            "Use exact relative path, trailing-'/' dir prefix, or single-segment '*' glob in 'protectedPaths'",
                         )
                     )
                 else:

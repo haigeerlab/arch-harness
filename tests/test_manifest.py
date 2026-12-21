@@ -5,7 +5,13 @@ from __future__ import annotations
 import copy
 import unittest
 
-from arch_harness.core.manifest import parse_manifest, validate_relative_path, validate_unit_root
+from arch_harness.core.manifest import (
+    parse_manifest,
+    protected_path_matches,
+    validate_protected_path_pattern,
+    validate_relative_path,
+    validate_unit_root,
+)
 
 
 def valid_single() -> dict:
@@ -172,6 +178,26 @@ class ManifestTests(unittest.TestCase):
         msgs = " | ".join(err.message for err in errors)
         self.assertIn("targetMax", msgs)
         self.assertIn("expires", msgs)
+
+
+    def test_protected_path_patterns_valid_and_invalid(self) -> None:
+        for good in ["CONSTRAINTS.md", ".github/workflows/", "scripts/check-*.mjs", "check-*.sh", "a/b-*-c.py"]:
+            clean, err = validate_protected_path_pattern(good)
+            self.assertEqual(clean, good, msg=good)
+            self.assertIsNone(err, msg=good)
+
+        for bad in ["", "../x", "/abs/", "a//b", "a/*/b", "scripts/**", "scripts/a?b.mjs", "*", "scripts/*", "a/[bc].py", "a/{x,y}.py", "a\\b/"]:
+            clean, err = validate_protected_path_pattern(bad)
+            self.assertIsNone(clean, msg=bad)
+            self.assertIsNotNone(err, msg=bad)
+
+        self.assertTrue(protected_path_matches(".github/workflows/ci.yml", ".github/workflows/"))
+        self.assertTrue(protected_path_matches(".github/workflows/sub/a.yml", ".github/workflows/"))
+        self.assertFalse(protected_path_matches(".github/dependabot.yml", ".github/workflows/"))
+        self.assertTrue(protected_path_matches("scripts/check-floor.mjs", "scripts/check-*.mjs"))
+        self.assertFalse(protected_path_matches("scripts/sub/check-floor.mjs", "scripts/check-*.mjs"))
+        self.assertFalse(protected_path_matches("scripts/helper.mjs", "scripts/check-*.mjs"))
+        self.assertFalse(protected_path_matches("CONSTRAINTS.md.bak", "CONSTRAINTS.md"))
 
 
 if __name__ == "__main__":

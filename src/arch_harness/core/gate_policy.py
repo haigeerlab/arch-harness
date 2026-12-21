@@ -22,6 +22,7 @@ class GateRunInput:
     exit_code: int | None
     timed_out: bool
     duration_ms: int = 0
+    output_tail: str | None = None
 
 
 def evaluate_gates(results: list[GateRunInput] | tuple[GateRunInput, ...]) -> tuple[str, int, int, list[dict[str, Any]], list[Finding]]:
@@ -47,15 +48,16 @@ def evaluate_gates(results: list[GateRunInput] | tuple[GateRunInput, ...]) -> tu
 
         if item.timed_out:
             failed += 1
-            gate_records.append(
-                {
-                    "name": item.name,
-                    "configuredStatus": item.configured_status,
-                    "status": "FAIL",
-                    "exitCode": None,
-                    "durationMs": item.duration_ms,
-                }
-            )
+            record: dict[str, Any] = {
+                "name": item.name,
+                "configuredStatus": item.configured_status,
+                "status": "FAIL",
+                "exitCode": None,
+                "durationMs": item.duration_ms,
+            }
+            if item.output_tail:
+                record["outputTail"] = item.output_tail
+            gate_records.append(record)
             findings.append(
                 make_finding(
                     "GAT_CMD_TIMEOUT",
@@ -93,15 +95,16 @@ def evaluate_gates(results: list[GateRunInput] | tuple[GateRunInput, ...]) -> tu
                 )
             else:
                 failed += 1
-                gate_records.append(
-                    {
-                        "name": item.name,
-                        "configuredStatus": item.configured_status,
-                        "status": "FAIL",
-                        "exitCode": EXIT_NA,
-                        "durationMs": item.duration_ms,
-                    }
-                )
+                record = {
+                    "name": item.name,
+                    "configuredStatus": item.configured_status,
+                    "status": "FAIL",
+                    "exitCode": EXIT_NA,
+                    "durationMs": item.duration_ms,
+                }
+                if item.output_tail:
+                    record["outputTail"] = item.output_tail
+                gate_records.append(record)
                 findings.append(
                     make_finding(
                         "GAT_UNEXPECTED_NA",
@@ -114,15 +117,16 @@ def evaluate_gates(results: list[GateRunInput] | tuple[GateRunInput, ...]) -> tu
             continue
 
         failed += 1
-        gate_records.append(
-            {
-                "name": item.name,
-                "configuredStatus": item.configured_status,
-                "status": "FAIL",
-                "exitCode": item.exit_code,
-                "durationMs": item.duration_ms,
-            }
-        )
+        record = {
+            "name": item.name,
+            "configuredStatus": item.configured_status,
+            "status": "FAIL",
+            "exitCode": item.exit_code,
+            "durationMs": item.duration_ms,
+        }
+        if item.output_tail:
+            record["outputTail"] = item.output_tail
+        gate_records.append(record)
         findings.append(
             make_finding(
                 "GAT_CMD_FAILED",
