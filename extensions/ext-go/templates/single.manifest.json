@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "repoShape": "single",
+  "blueprint": "contract-core",
+  "languages": ["go"],
+  "unitRoots": ["."],
+  "protectedPaths": ["CONSTRAINTS.md"],
+  "units": [
+    {
+      "path": ".",
+      "capabilities": ["go-core"],
+      "ruleKey": "app"
+    }
+  ],
+  "gates": {
+    "go-purity": {
+      "status": "enabled",
+      "command": ["arch-harness", "ext", "run", "ext-go", "check-go-purity", "--", "--repo", "."]
+    },
+    "go-toolchain": {
+      "status": "enabled",
+      "command": ["arch-harness", "ext", "run", "ext-go", "check-go-toolchain", "--", "--repo", ".", "--checks", "gofmt,vet,test-race"]
+    }
+  },
+  "exemptions": []
+}

@@ -40,6 +40,9 @@ DIAGNOSTIC_SPECS: dict[str, tuple[str, str, str]] = {
     "GAT_CMD_TIMEOUT": ("blocking", "C", "AUTO_FIXABLE"),
     "INIT_TARGET_EXISTS": ("blocking", "B", "PLAN_UPDATE"),
     "INIT_WRITE_FAILED": ("blocking", "A", "STOP_AND_ASK_HUMAN"),
+    "EXT_UNKNOWN": ("blocking", "B", "PLAN_UPDATE"),
+    "EXT_RUNTIME_MISSING": ("blocking", "A", "STOP_AND_ASK_HUMAN"),
+    "EXT_MANIFEST_INVALID": ("blocking", "A", "STOP_AND_ASK_HUMAN"),
 }
 
 
@@ -80,6 +83,7 @@ class Report:
     steps: tuple[dict[str, Any], ...] | None = None
     proposals: tuple[dict[str, Any], ...] | None = None
     planned_files: tuple[dict[str, Any], ...] | None = None
+    extensions: tuple[dict[str, Any], ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -99,6 +103,8 @@ class Report:
             payload["proposals"] = [dict(item) for item in self.proposals]
         if self.planned_files is not None:
             payload["plannedFiles"] = [dict(item) for item in self.planned_files]
+        if self.extensions is not None:
+            payload["extensions"] = [dict(item) for item in self.extensions]
         return payload
 
 
@@ -150,6 +156,7 @@ def build_report(
     steps: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
     proposals: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
     planned_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    extensions: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
 ) -> Report:
     """Build a normalized 4-state report from findings."""
     blocking = sum(1 for item in findings if item.severity == "blocking")
@@ -182,6 +189,7 @@ def build_report(
         steps=tuple(steps) if steps is not None else None,
         proposals=tuple(proposals) if proposals is not None else None,
         planned_files=tuple(planned_files) if planned_files is not None else None,
+        extensions=tuple(extensions) if extensions is not None else None,
     )
 
 
@@ -206,6 +214,14 @@ def render_text(report: Report, *, notes: tuple[str, ...] = ()) -> str:
     if report.planned_files is not None:
         for item in report.planned_files:
             lines.append(f"  - file {item['path']}: {item['status']}")
+    if report.extensions is not None:
+        for ext in report.extensions:
+            if "path" in ext and "tools" not in ext:
+                label = f"{ext['name']}/{ext['tool']}" if ext.get("tool") else ext["name"]
+                lines.append(f"  - ext {label}: {ext['path']}")
+            else:
+                tools_summary = ", ".join(tool["name"] for tool in ext.get("tools", ()))
+                lines.append(f"  - ext {ext['name']}: {ext.get('description', '')} [{tools_summary}]")
     if report.gates is not None:
         for gate in report.gates:
             detail = f" ({gate['exitCode']})" if gate.get("exitCode") is not None else ""

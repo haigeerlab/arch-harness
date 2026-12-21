@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "name": "ext-go",
+  "description": "Thin Layer-3 Go AST purity checker and native toolchain adapter.",
+  "tools": {
+    "check-go-purity": {
+      "runtime": "python",
+      "entry": "bin/check_go_purity.py",
+      "description": "Check internal/core purity via Go stdlib go/parser + go/ast."
+    },
+    "check-go-toolchain": {
+      "runtime": "python",
+      "entry": "bin/check_go_toolchain.py",
+      "description": "Thin adapter bridging gofmt, go vet, go test -race, and govulncheck into 4-state JSON."
+    }
+  }
+}

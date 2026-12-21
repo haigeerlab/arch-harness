@@ -6,7 +6,7 @@ AI 时代的通用软件工程护栏主板（`haigeerlab/arch-harness`）：以 
 
 - **极薄极硬**：内核零三方运行依赖，`core/` 绝对 0 I/O，`adapters/` 收敛 symlink 防御与子进程 `killpg` 清理，`cli/` 共享前置预检 Fail-Closed。
 - **自愈式报错**：全子命令支持 `--json` 输出统一 4 态报告（`PASS` / `FAIL` / `SKIPPED` / `PROTOCOL_ERROR`），每条诊断附带结构化 `fixHint` 与唯一 `action`（`AUTO_FIXABLE` / `PLAN_UPDATE` / `STOP_AND_ASK_HUMAN`）。
-- **三层松耦合**：语言无关传感器核（L1）→ 可插拔架构蓝图（L2：`slgh` / `contract-core`）→ 声明式生态扩展（L3：已实装 [`ext-js-ts`](./extensions/ext-js-ts/README.md)），零改动兼容既有 `CONSTRAINTS.md` 与 `spec/CAPABILITY-MAP.md`。
+- **三层松耦合**：语言无关传感器核（L1）→ 可插拔架构蓝图（L2：`slgh` / `contract-core`）→ 声明式生态扩展（L3：已实装 [`ext-js-ts`](./extensions/ext-js-ts/README.md) / [`ext-python`](./extensions/ext-python/README.md) / [`ext-go`](./extensions/ext-go/README.md)），零改动兼容既有 `CONSTRAINTS.md` 与 `spec/CAPABILITY-MAP.md`。
 
 ## 1 分钟快速开始
 
@@ -33,7 +33,8 @@ arch-harness evolve --json
 | `arch-harness floor [--base <ref>] [--repo <path>] [--json]` | Diff 防偷懒传感器：A 档 `protectedPaths` 拦截、`manifest.json` 字段级权限、7 语言压制注释、密钥脱敏检测、启发式告警 |
 | `arch-harness structure [--repo <path>] [--today YYYY-MM-DD] [--json]` | 结构传感器：文档预算/断链、新单元未登记、幽灵单元、门禁晋级联动、死豁免反检（含目标缺失与未知规则 Fail-Closed） |
 | `arch-harness gate [--only <name>] [--timeout <sec>] [--repo <path>] [--json]` | 分期门禁调度器：执行 `gates.<name>.command`（支持 `string[]` 或 `string`），强制超时与进程组清理，识别合法 `exit 77` |
-| `arch-harness init --languages <lang> [--shape single\|workspace] [--dry-run] [--with-docs] [--json]` | 最小脚手架初始化：生成并自检 Schema v1 `.harness/manifest.json`，遇已有文件拒绝覆盖，内核级 `dir_fd + O_NOFOLLOW` 防逃逸 |
+| `arch-harness init --languages <lang> [--shape single\|workspace] [--profile lite\|standard\|strict] [--dry-run] [--with-docs] [--json]` | 最小脚手架初始化：生成并自检 Schema v1 `.harness/manifest.json`，遇已有文件拒绝覆盖，内核级 `dir_fd + O_NOFOLLOW` 防逃逸 |
+| `arch-harness ext list\|path\|run <ext> <tool> [-- <args...>]` | 跨仓第 3 层扩展调度：发现并执行随包分发的 `ext-js-ts` / `ext-python` / `ext-go` 工具，独立进程组超时清理并透传退出码 |
 | `arch-harness check [--base <ref>] [--today YYYY-MM-DD] [--only <name>\|--skip-gates] [--json]` | 聚合体检：按 `doctor → structure → floor → gate` 顺序执行并输出统一 4 态报告与 `steps` |
 | `arch-harness evolve [--today YYYY-MM-DD] [--expiring-within <days>] [--json]` | 只读演进提案：基于结构结果与临期/预算压力生成 `required`/`advisory` 提案，绝不自动改盘 |
 
@@ -53,7 +54,7 @@ arch-harness evolve --json
 - **快速上手**：[10 分钟接入指南（QUICKSTART）](./docs/QUICKSTART.md) · [贡献指南（CONTRIBUTING）](./CONTRIBUTING.md) · [变更日志（CHANGELOG）](./CHANGELOG.md)
 - **设计基准**：[PRD v1.1](./docs/PRD.md) · [GLOSSARY v1.0](./docs/GLOSSARY.md) · [ARCHITECTURE v1.0](./docs/ARCHITECTURE.md)
 - **治理契约**：[AI 地图](./AGENTS.md) · [自治红线](./CONSTRAINTS.md)
-- **扩展生态**：[扩展槽位规范](./extensions/EXTENSION-PORT.md) · [扩展编写指南](./docs/EXTENSION-GUIDE.md) · [`ext-js-ts`](./extensions/ext-js-ts/README.md)
+- **扩展生态**：[扩展槽位规范](./extensions/EXTENSION-PORT.md) · [扩展编写指南](./docs/EXTENSION-GUIDE.md) · [`ext-js-ts`](./extensions/ext-js-ts/README.md) · [`ext-python`](./extensions/ext-python/README.md) · [`ext-go`](./extensions/ext-go/README.md)
 
 ## 快速验证（自举）
 

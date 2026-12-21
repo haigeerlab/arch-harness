@@ -18,7 +18,8 @@
 
 - `src/arch_harness/core/`：**纯判定核**。禁止导入 `adapters`、`cli`、`subprocess`、`os`、`shutil`，禁止 `Path.resolve()` 与磁盘读写。
 - `src/arch_harness/adapters/`：**薄 I/O 适配壳**。统一收敛 `Path.resolve()` + `is_relative_to` 防 symlink 逃逸、`git diff` 与子进程超时 `killpg` 清理。
-- `src/arch_harness/cli/`：**薄入口壳**。全部子命令（`doctor`/`floor`/`structure`/`gate`/`init`/`check`/`evolve`）共享同一前置协议或环境预检。
+- `src/arch_harness/cli/`：**薄入口壳**。全部子命令（`doctor`/`floor`/`structure`/`gate`/`init`/`check`/`evolve`/`ext`）共享同一前置协议或环境预检。
+- `extensions/`：第 3 层生态扩展（`ext-js-ts`/`ext-python`/`ext-go`），随安装包内置并由 `arch-harness ext` 跨仓调用。
 - `tests/`：正反双链路单测与跨语言夹具（含纯 PHP 夹具 `tests/fixtures/php_sample/`）。
 
 ## 常用检查命令

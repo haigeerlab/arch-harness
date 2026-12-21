@@ -433,6 +433,97 @@ class InitTests(unittest.TestCase):
             self.assertEqual(payload["findings"][0]["code"], "FLR_PROTECTED_PATH_TOUCHED")
             self.assertEqual(payload["findings"][0]["action"], "STOP_AND_ASK_HUMAN")
 
+    def test_init_profiles_lite_standard_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lite_repo = Path(tmp) / "lite-repo"
+            lite_repo.mkdir()
+            _git_init(lite_repo)
+            lite_res = _run_cli("init", "--repo", str(lite_repo), "--languages", "py", "--profile", "lite", "--json")
+            self.assertEqual(lite_res.returncode, 0, msg=lite_res.stdout + lite_res.stderr)
+            lite_manifest = json.loads((lite_repo / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(lite_manifest["protectedPaths"], [])
+            self.assertEqual(lite_manifest["gates"], {})
+            self.assertFalse((lite_repo / "AGENTS.md").exists())
+            self.assertFalse((lite_repo / "CONSTRAINTS.md").exists())
+
+            lite_docs_repo = Path(tmp) / "lite-docs-repo"
+            lite_docs_repo.mkdir()
+            _git_init(lite_docs_repo)
+            ld_res = _run_cli(
+                "init",
+                "--repo",
+                str(lite_docs_repo),
+                "--languages",
+                "py",
+                "--profile",
+                "lite",
+                "--with-docs",
+                "--json",
+            )
+            self.assertEqual(ld_res.returncode, 0, msg=ld_res.stdout + ld_res.stderr)
+            ld_manifest = json.loads((lite_docs_repo / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(ld_manifest["protectedPaths"], ["CONSTRAINTS.md"])
+            self.assertTrue((lite_docs_repo / "AGENTS.md").is_file())
+            self.assertTrue((lite_docs_repo / "CONSTRAINTS.md").is_file())
+
+            std_repo = Path(tmp) / "std-repo"
+            std_repo.mkdir()
+            _git_init(std_repo)
+            std_res = _run_cli("init", "--repo", str(std_repo), "--languages", "py", "--profile", "standard", "--json")
+            self.assertEqual(std_res.returncode, 0, msg=std_res.stdout + std_res.stderr)
+            std_manifest = json.loads((std_repo / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(std_manifest["protectedPaths"], ["CONSTRAINTS.md"])
+            self.assertEqual(std_manifest["gates"], {})
+            self.assertFalse((std_repo / "AGENTS.md").exists())
+
+            strict_repo = Path(tmp) / "strict-repo"
+            strict_repo.mkdir()
+            _git_init(strict_repo)
+            strict_res = _run_cli(
+                "init",
+                "--repo",
+                str(strict_repo),
+                "--languages",
+                "py",
+                "--profile",
+                "strict",
+                "--gate",
+                f"test={sys.executable} --version",
+                "--json",
+            )
+            self.assertEqual(strict_res.returncode, 0, msg=strict_res.stdout + strict_res.stderr)
+            strict_manifest = json.loads((strict_repo / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(strict_manifest["protectedPaths"], ["CONSTRAINTS.md"])
+            self.assertEqual(strict_manifest["gates"]["test"]["status"], "enabled")
+            self.assertEqual(strict_manifest["gates"]["lint"], {"status": "deferred"})
+            self.assertEqual(strict_manifest["gates"]["security"], {"status": "deferred"})
+            self.assertTrue((strict_repo / "AGENTS.md").is_file())
+            self.assertTrue((strict_repo / "CONSTRAINTS.md").is_file())
+            self.assertTrue((strict_repo / "spec" / "CAPABILITY-MAP.md").is_file())
+
+            strict_existing = Path(tmp) / "strict-existing"
+            (strict_existing / "spec").mkdir(parents=True)
+            existing_map = "# Existing Map\n| Module ID | Status |\n| --- | --- |\n| M0 | PASS |\n"
+            (strict_existing / "spec" / "CAPABILITY-MAP.md").write_text(existing_map, encoding="utf-8")
+            _git_init(strict_existing)
+            se_res = _run_cli(
+                "init",
+                "--repo",
+                str(strict_existing),
+                "--languages",
+                "py",
+                "--profile",
+                "strict",
+                "--json",
+            )
+            self.assertEqual(se_res.returncode, 0, msg=se_res.stdout + se_res.stderr)
+            se_status = {item["path"]: item["status"] for item in json.loads(se_res.stdout)["plannedFiles"]}
+            self.assertEqual(se_status["spec/CAPABILITY-MAP.md"], "skipped_exists")
+            self.assertEqual((strict_existing / "spec" / "CAPABILITY-MAP.md").read_text(encoding="utf-8"), existing_map)
+
+            bad = _run_cli("init", "--repo", str(lite_repo), "--languages", "py", "--profile", "invalid", "--json")
+            self.assertEqual(bad.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

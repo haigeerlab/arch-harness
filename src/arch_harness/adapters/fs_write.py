@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from arch_harness.adapters.fs_scan import discover_workspace_units
-from arch_harness.core.init_rules import InitProbe
+from arch_harness.core.init_rules import CAPABILITY_MAP_REL_PATH, InitProbe
 from arch_harness.core.manifest import MANIFEST_REL_PATH, validate_relative_path
 from arch_harness.core.report import Finding, make_finding
 
@@ -123,10 +123,12 @@ def probe_init_workspace(repo_root: Path, repo_shape: str, unit_roots: tuple[str
 
     agents_target, _ = is_safe_write_target(root_resolved, "AGENTS.md")
     constraints_target, _ = is_safe_write_target(root_resolved, "CONSTRAINTS.md")
+    cap_map_target, _ = is_safe_write_target(root_resolved, CAPABILITY_MAP_REL_PATH)
     agents_exists = bool(agents_target is not None and (agents_target.exists() or agents_target.is_symlink()))
     constraints_exists = bool(
         constraints_target is not None and (constraints_target.exists() or constraints_target.is_symlink())
     )
+    cap_map_exists = bool(cap_map_target is not None and (cap_map_target.exists() or cap_map_target.is_symlink()))
 
     discovered: tuple[str, ...] = ()
     detected_project_name: str | None = None
@@ -142,6 +144,7 @@ def probe_init_workspace(repo_root: Path, repo_shape: str, unit_roots: tuple[str
         constraints_exists=constraints_exists,
         discovered_units=discovered,
         detected_project_name=detected_project_name,
+        capability_map_exists=cap_map_exists,
     )
 
 

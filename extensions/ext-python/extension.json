@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "name": "ext-python",
+  "description": "Thin Layer-3 Python AST purity checker and native toolchain adapter.",
+  "tools": {
+    "check-py-purity": {
+      "runtime": "python",
+      "entry": "bin/check_py_purity.py",
+      "description": "Check core/ purity using stdlib ast (no I/O imports, adapters/cli, or empty broad except)."
+    },
+    "check-py-toolchain": {
+      "runtime": "python",
+      "entry": "bin/check_py_toolchain.py",
+      "description": "Thin adapter bridging ruff, mypy, pyright, bandit, and unittest into 4-state JSON."
+    }
+  }
+}

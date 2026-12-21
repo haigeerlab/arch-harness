@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "extension": "ext-go",
+  "capabilities": {
+    "go-core": {
+      "description": "Pure Go domain/core package without OS, network, or SQL imports.",
+      "forbiddenImports": ["adapters", "cli"]
+    },
+    "go-cli": {
+      "description": "Go CLI isolating filesystem/subprocess calls inside adapters/.",
+      "forbiddenImports": ["adapters", "cli"]
+    },
+    "go-service": {
+      "description": "Go backend service keeping internal/core/ side-effect free.",
+      "forbiddenImports": ["adapters", "cli"]
+    }
+  }
+}
