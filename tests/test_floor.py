@@ -270,14 +270,21 @@ class FloorRulesTests(unittest.TestCase):
     def test_redact_text_secrets_masks_tokens_and_preserves_placeholders(self) -> None:
         fake_gh = "ghp_" + "AbCdEfGhIjKlMnOpQrStUvWxYz1234"
         fake_sk = "sk-" + "1234567890abcdefghijklmnop"
+        pem_hdr = "-----BEGIN " + "RSA PRIVATE KEY-----"
+        pem_body = "MIIEpAIBAAKCAQEA" + "testbodyline123456"
+        pem_end = "-----END " + "RSA PRIVATE KEY-----"
         text = (
             f"token={fake_gh}\n"
             f"openai={fake_sk}\n"
             'api_key = "your_placeholder_example_key"\n'
+            f"{pem_hdr}\n{pem_body}\n{pem_end}\n"
+            f"{pem_hdr}\n{pem_body}_unterminated\n"
         )
         redacted = redact_text_secrets(text)
         self.assertNotIn(fake_gh, redacted)
         self.assertNotIn(fake_sk, redacted)
+        self.assertNotIn(pem_body, redacted)
+        self.assertIn("[REDACTED PRIVATE KEY]", redacted)
         self.assertIn("***", redacted)
         self.assertIn("your_placeholder_example_key", redacted)
 

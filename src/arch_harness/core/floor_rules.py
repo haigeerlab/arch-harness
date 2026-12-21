@@ -271,9 +271,17 @@ def mask_secret(value: str) -> str:
     return f"{value[:2]}***{value[-2:]}"
 
 
+_PEM_BLOCK_RE = re.compile(
+    r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
+    r".*?"
+    r"(?:-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----|\Z)",
+    re.DOTALL,
+)
+
+
 def redact_text_secrets(text: str) -> str:
     """Mask suspected hardcoded secrets inside arbitrary text (F06 helper)."""
-    result = text
+    result = _PEM_BLOCK_RE.sub("[REDACTED PRIVATE KEY]", text)
     for label, secret_re in _SECRET_PATTERNS:
         def _replace(match: re.Match[str], _label: str = label) -> str:
             token = match.group(1) if match.lastindex else match.group(0)

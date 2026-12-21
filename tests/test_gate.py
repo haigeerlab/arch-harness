@@ -129,11 +129,18 @@ class GateTests(unittest.TestCase):
         from arch_harness.cli.main import _build_gate_output_tail
 
         fake_tok = "ghp_" + "AbCdEfGhIjKlMnOpQrStUvWxYz1234"
-        tail = _build_gate_output_tail("x" * 2500, f"err={fake_tok}", max_chars=2048)
+        boundary_secret = "ghp_" + "BoundaryTailLeakCheck1234567890"
+        # Place secret so it spans across the 2048-char truncation boundary (before and after redaction).
+        tail = _build_gate_output_tail(
+            ("p" * 20) + boundary_secret + ("x" * 2040),
+            f"err={fake_tok}",
+            max_chars=2048,
+        )
         assert tail is not None
         self.assertTrue(tail.startswith("..."))
-        self.assertLessEqual(len(tail), 2051)
+        self.assertLessEqual(len(tail), 2048)
         self.assertNotIn(fake_tok, tail)
+        self.assertNotIn("BoundaryTailLeakCheck1234567890", tail)
         self.assertIn("***", tail)
 
 

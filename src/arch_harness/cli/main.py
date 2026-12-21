@@ -226,10 +226,13 @@ def _build_gate_output_tail(stdout: str, stderr: str, max_chars: int = GATE_OUTP
     parts = [p.strip() for p in (stdout, stderr) if p and p.strip()]
     if not parts:
         return None
-    combined = "\n".join(parts)
-    if len(combined) > max_chars:
-        combined = "..." + combined[-max_chars:]
-    return redact_text_secrets(combined)
+    # Redact before truncating so secrets spanning the truncation boundary cannot leak their suffix.
+    redacted = redact_text_secrets("\n".join(parts))
+    if len(redacted) <= max_chars:
+        return redacted
+    if max_chars <= 3:
+        return redacted[-max_chars:]
+    return "..." + redacted[-(max_chars - 3) :]
 
 
 def _execute_gates(
