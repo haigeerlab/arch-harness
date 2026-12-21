@@ -1,0 +1,23 @@
+version: 1
+enabled: true
+profile: lite
+forge: github
+template: service
+takeover:
+  design: reviewer
+  merge: auto
+  release: human
+t4_policy:
+  mode: anti-mistake
+  allowed_approvers: []
+checks:
+  full: "ruff check src tests && python3 -m unittest discover -s tests -t . -v && PYTHONPATH=src python3 -m arch_harness check --json"
+  quick: "ruff check src tests && PYTHONPATH=src python3 -m arch_harness floor --json && PYTHONPATH=src python3 -m arch_harness structure --json"
+risk:
+  T4:
+    - "CONSTRAINTS.md"
+    - ".harness/manifest.json"
+    - "pyproject.toml"
+release:
+  mode: none
+  driver: custom
