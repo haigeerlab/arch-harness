@@ -2,6 +2,26 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.2.0] - 2026-12-21
+
+完成跨语言 L1 主板扩展、随包第 3 层生态扩展分发与 12 站跨 4 语言栈（JS/TS、Python、Go、Rust）实证沉淀：
+
+### 新增
+
+- **跨仓 L3 扩展分发与薄型 `ext-python` / `ext-go`**（#11）：新增 `arch-harness ext list|path|run` CLI 与随包内置扩展，支持 `init --profile lite|standard|strict` 分档初始化，并实装零依赖薄型 `ext-python` 与 `ext-go` 扩展（纯标准库 AST 纯度检测 + 原生工具链薄桥接）。
+- **L1 主板 Go 语言一等内置支持**（#10）：补齐 `manifest`/`init`/`floor`/`go.mod` 自动推导（含 `go-core` 能力与主版本后缀跳过）。
+- **`ext-js-ts` 零依赖安全检查与分级上线模板**（#8）：新增 `bin/check-js-security.mjs` 与 `lib/security_rules.mjs`（危险汇点、供应链 lockfile/`.env`、生产产物 `.map`/内联脚本/脱敏密钥扫描），并新增 `RELEASE-SECURITY-BASELINE.md`（`L0 ⊂ L1 ⊂ L2` 累计分级）。
+- **前端 UI 交付闭环模板**（#7）：新增 `FRONTEND-UI-BASELINE.md` 与 `TEST-PLAN.template.md`（三层测试分工、五象限矩阵、`MS-Final`「一表三证」与正向文档自循环）。
+
+### 修复
+
+- **首次建仓受保护文件与 `ruleKey` 推导**（#6）：`floor` 放行首次建仓新增 `CONSTRAINTS.md` 等受保护文件（新增行仍执行密钥与压制扫描），并支持 `init` 自动推导 `ruleKey`。
+- **安全扫描误报修复**（#9）：修复 `check-js-security` 对类/对象 `eval()` 方法定义的误报。
+
+### 文档
+
+- **12 站跨 4 栈实证经验回流**（#12）：在 `ext-go`/`ext-python` README、`FRONTEND-UI-BASELINE.md` 与 `EXTENSION-GUIDE.md` 沉淀多语言作用域参数（`--target`/`--core-dir`/`--repo`/`--dist`）、适配器拆分上限、Python 3.13+ 软链严格解析与容器级溢出提示。
+
 ## [0.1.1] - 2026-12-20
 
 基于多模块端到端对标实测修复 4 项真实缺口并补充文档提示：
