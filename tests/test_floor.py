@@ -69,6 +69,25 @@ class FloorRulesTests(unittest.TestCase):
         files = [f.file for f in findings if f.code == "FLR_SUPPRESSION_ADDED"]
         self.assertEqual(files, ["a.ts", "b.py", "b.py", "c.php", "d.rs", "e.cs", "f.gd"])
 
+    def test_go_nolint_suppression_detected_without_false_positive(self) -> None:
+        manifest = _make_manifest()
+        go_line = "val := 1 // " + "no" + "lint"
+        go_rule = "val := 2 // " + "no" + "lint:errcheck"
+        go_block = "/* " + "no" + "lint */"
+        go_clean = "// lint check ok, do not disable"
+        diff = DiffData(
+            touched_paths=("main.go",),
+            added_lines=(
+                AddedLine("main.go", 1, go_line),
+                AddedLine("main.go", 2, go_rule),
+                AddedLine("main.go", 3, go_block),
+                AddedLine("main.go", 4, go_clean),
+            ),
+        )
+        findings = evaluate_floor(manifest, diff)
+        sup = [f for f in findings if f.code == "FLR_SUPPRESSION_ADDED"]
+        self.assertEqual([(f.file, f.line) for f in sup], [("main.go", 1), ("main.go", 2), ("main.go", 3)])
+
     def test_secret_detection_masks_plaintext(self) -> None:
         manifest = _make_manifest()
         fake_aws = "AKIA" + "1234567890ABCDEF"

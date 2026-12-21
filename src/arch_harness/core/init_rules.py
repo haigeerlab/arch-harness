@@ -30,6 +30,7 @@ DEFAULT_CAPABILITY_BY_LANG: dict[str, str] = {
     "rs": "rust-core",
     "cs": "dotnet-app",
     "gd": "godot-game",
+    "go": "go-core",
 }
 
 _SHELL_META_CHARS = frozenset("|&;><$`*?()~\n")

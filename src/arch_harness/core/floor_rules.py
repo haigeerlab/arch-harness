@@ -25,6 +25,7 @@ _PHP_SUPPRESSION = re.compile(
 _RS_SUPPRESSION = re.compile(r"#!?\s*\[\s*allow\s*\(")
 _CS_SUPPRESSION = re.compile(r"^\s*#pragma\s+warning\s+disable\b")
 _GD_SUPPRESSION = re.compile(r"@warning_ignore\s*\(")
+_GO_SUPPRESSION = re.compile(r"(?://|/\*|\*)\s*nolint\b")
 
 _SUPPRESSION_PATTERNS: dict[str, re.Pattern[str]] = {
     ".ts": _JS_TS_SUPPRESSION,
@@ -40,6 +41,7 @@ _SUPPRESSION_PATTERNS: dict[str, re.Pattern[str]] = {
     ".rs": _RS_SUPPRESSION,
     ".cs": _CS_SUPPRESSION,
     ".gd": _GD_SUPPRESSION,
+    ".go": _GO_SUPPRESSION,
 }
 
 # High-confidence secret detectors (output is strictly masked).
@@ -78,7 +80,7 @@ _TODO_COMMENT_RE = re.compile(r"(?://|#|/\*|\*|--)\s*(?:TODO|FIXME)\s*:")
 _EMPTY_CATCH_RE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
 _EMPTY_EXCEPT_PASS_RE = re.compile(r"\bexcept\b[^:\n]*:\s*pass\b")
 _EMPTY_BLOCK_CODE_SUFFIXES = frozenset(_SUPPRESSION_PATTERNS.keys()) | frozenset(
-    {".java", ".go", ".kt", ".swift", ".c", ".cc", ".cpp", ".h", ".hpp", ".rb"}
+    {".java", ".kt", ".swift", ".c", ".cc", ".cpp", ".h", ".hpp", ".rb"}
 )
 
 

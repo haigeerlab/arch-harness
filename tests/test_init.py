@@ -359,6 +359,57 @@ class InitTests(unittest.TestCase):
             m6 = json.loads((r6 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(m6["units"][0]["ruleKey"], "broken-json-dir")
 
+            # 6. go.mod module path strips major version suffix and sets default go-core capability
+            r7 = Path(tmp) / "round-7"
+            r7.mkdir()
+            (r7 / "go.mod").write_text("// header comment\nmodule github.com/acme/demo/v2\n\ngo 1.24\n", encoding="utf-8")
+            _git_init(r7)
+            p7 = _run_cli("init", "--repo", str(r7), "--languages", "go", "--json")
+            self.assertEqual(p7.returncode, 0, msg=p7.stdout + p7.stderr)
+            m7 = json.loads((r7 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m7["units"][0]["ruleKey"], "demo")
+            self.assertEqual(m7["units"][0]["capabilities"], ["go-core"])
+
+            r8 = Path(tmp) / "round-8"
+            r8.mkdir()
+            (r8 / "go.mod").write_text("module git-hook-runner\n\ngo 1.24\n", encoding="utf-8")
+            _git_init(r8)
+            p8 = _run_cli("init", "--repo", str(r8), "--languages", "go", "--json")
+            self.assertEqual(p8.returncode, 0, msg=p8.stdout + p8.stderr)
+            m8 = json.loads((r8 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m8["units"][0]["ruleKey"], "git-hook-runner")
+            self.assertEqual(m8["units"][0]["capabilities"], ["go-core"])
+
+            # 7. Malformed go.mod (empty quoted module / invalid UTF-8) and symlink escape fall back to dir name
+            r9 = Path(tmp) / "go-empty-mod"
+            r9.mkdir()
+            (r9 / "go.mod").write_text('module ""\n', encoding="utf-8")
+            _git_init(r9)
+            p9 = _run_cli("init", "--repo", str(r9), "--languages", "go", "--json")
+            self.assertEqual(p9.returncode, 0, msg=p9.stdout + p9.stderr)
+            m9 = json.loads((r9 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m9["units"][0]["ruleKey"], "go-empty-mod")
+
+            outside_go = Path(tmp) / "outside.mod"
+            outside_go.write_text("module github.com/acme/escaped\n", encoding="utf-8")
+            r10 = Path(tmp) / "go-symlink-dir"
+            r10.mkdir()
+            (r10 / "go.mod").symlink_to(outside_go)
+            _git_init(r10)
+            p10 = _run_cli("init", "--repo", str(r10), "--languages", "go", "--json")
+            self.assertEqual(p10.returncode, 0, msg=p10.stdout + p10.stderr)
+            m10 = json.loads((r10 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m10["units"][0]["ruleKey"], "go-symlink-dir")
+
+            r11 = Path(tmp) / "go-bad-utf8"
+            r11.mkdir()
+            (r11 / "go.mod").write_bytes(b"\xff\xfe\x00module bad")
+            _git_init(r11)
+            p11 = _run_cli("init", "--repo", str(r11), "--languages", "go", "--json")
+            self.assertEqual(p11.returncode, 0, msg=p11.stdout + p11.stderr)
+            m11 = json.loads((r11 / ".harness" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(m11["units"][0]["ruleKey"], "go-bad-utf8")
+
     def test_floor_passes_on_initial_bootstrap_constraints_creation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "bootstrap-repo"

@@ -30,7 +30,7 @@ arch-harness evolve --json
 | 子命令 | 职责 |
 |---|---|
 | `arch-harness doctor [--repo <path>] [--json]` | 共享前置预检：校验 `Python >= 3.10`、`git` 可用性与 `.harness/manifest.json` Schema v1 |
-| `arch-harness floor [--base <ref>] [--repo <path>] [--json]` | Diff 防偷懒传感器：A 档 `protectedPaths` 拦截、`manifest.json` 字段级权限、6 语言压制注释、密钥脱敏检测、启发式告警 |
+| `arch-harness floor [--base <ref>] [--repo <path>] [--json]` | Diff 防偷懒传感器：A 档 `protectedPaths` 拦截、`manifest.json` 字段级权限、7 语言压制注释、密钥脱敏检测、启发式告警 |
 | `arch-harness structure [--repo <path>] [--today YYYY-MM-DD] [--json]` | 结构传感器：文档预算/断链、新单元未登记、幽灵单元、门禁晋级联动、死豁免反检（含目标缺失与未知规则 Fail-Closed） |
 | `arch-harness gate [--only <name>] [--timeout <sec>] [--repo <path>] [--json]` | 分期门禁调度器：执行 `gates.<name>.command`（支持 `string[]` 或 `string`），强制超时与进程组清理，识别合法 `exit 77` |
 | `arch-harness init --languages <lang> [--shape single\|workspace] [--dry-run] [--with-docs] [--json]` | 最小脚手架初始化：生成并自检 Schema v1 `.harness/manifest.json`，遇已有文件拒绝覆盖，内核级 `dir_fd + O_NOFOLLOW` 防逃逸 |

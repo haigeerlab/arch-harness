@@ -33,7 +33,7 @@ arch-harness/
 │   └── arch_harness/
 │       │   ├── core/                  # 【纯判定核】0 subprocess / 0 写盘 / 0 Path.resolve()
 │       │   │   ├── manifest.py        # Schema v1 强校验与纯词法相对路径校验
-│       │   │   ├── floor_rules.py     # diff 解析/字段级 manifest 权限/6 语言压制/密钥脱敏
+│       │   │   ├── floor_rules.py     # diff 解析/字段级 manifest 权限/7 语言压制/密钥脱敏
 │       │   │   ├── structure_rules.py # 文档预算/断链/新单元/幽灵单元/死豁免/门禁晋级
 │       │   │   ├── gate_policy.py     # 0/1/2/77 退出码裁决与多门禁聚合纯函数
 │       │   │   ├── init_rules.py      # M3a init 参数校验、模板与自检纯函数
@@ -113,7 +113,7 @@ flowchart LR
 2. 由 `core/floor_rules.py` 解析 `rename from`/`rename to`/`deleted file mode`/`+++ /dev/null`/二进制 hunk 并执行纯函数判定：
    - **A 档保护**：命中 `manifest.protectedPaths` → `FLR_PROTECTED_PATH_TOUCHED`（`tier: A`，`action: STOP_AND_ASK_HUMAN`）；
    - **`.harness/manifest.json` 字段级权限**：仅修改 `schemaVersion`/`protectedPaths`、删除或降级既有 `gate`、新增/放宽既有 `exemptions`（延后 `expires`、增大 `targetMax`、篡改 `rule`/`path`）触发 A 档阻断；合法单元登记、`deferred -> enabled` 与删死豁免走 B 档不误拦；
-   - **6 语言压制注释表**：`ts/js`、`py`、`php`、`rs`、`cs`、`gd` → `FLR_SUPPRESSION_ADDED`（`blocking`）；
+   - **7 语言压制注释表**：`ts/js`、`py`、`php`、`rs`、`cs`、`gd`、`go`（`//nolint`） → `FLR_SUPPRESSION_ADDED`（`blocking`）；
    - **密钥正则**：命中后**强制脱敏掩码输出**，绝不回显明文 → `FLR_SECRET_SUSPECT`（`blocking`）；
    - **启发式提示**：新增注释 `TODO:`/`FIXME:` / 明显空 `catch {}` 或 `except: pass` → `FLR_TODO_ADDED` / `FLR_EMPTY_BLOCK_SUSPECT`（`warn`）。
 3. 汇总：`blocking > 0` 返 `FAIL (1)`，否则返 `PASS (0)`。
@@ -156,6 +156,6 @@ flowchart LR
 - **自举**：`arch-harness` 根目录自带 `.harness/manifest.json`（`repoShape: "single"`, `blueprint: "contract-core"`, `languages: ["py"]`, `protectedPaths: ["CONSTRAINTS.md"]`），每次改动跑通自己的 `doctor` / `floor` / `structure` / `gate`。
 - **M1 必过测试矩阵**（`python3 -m unittest discover -s tests -t .`）：
   1. `manifest` 强校验：缺必填、未知键、重复 `path`/`ruleKey`/`id`、路径穿越/绝对路径、`single` 配错 `unitRoots`、`enabled` 缺 `command`、未知 `blueprint` 全部返回退出码 `2`；
-  2. `floor` 与 `git_diff` 正反双链路：6 语言压制注释命中 + 密钥脱敏 + A 档路径与 `manifest.json` 字段级权限 + rename/delete/二进制 hunk + 默认 `--base` 选择；
+  2. `floor` 与 `git_diff` 正反双链路：7 语言压制注释命中 + 密钥脱敏 + A 档路径与 `manifest.json` 字段级权限 + rename/delete/二进制 hunk + 默认 `--base` 选择；
   3. `structure` 正反双链路：超行/超条数文档、断链、`single` 跳过子目录、`workspace` 新单元拦截与缓存排除、幽灵单元、门禁晋级联动、死豁免（过期/目标缺失/达标/未知规则 Fail-Closed）、symlink 逃逸防御、**纯 PHP 夹具仓零 JS 耦合通过**；
   4. `gate` 退出码矩阵：`deferred` 无命令/`77` → `SKIPPED (0)`、`enabled` 返 `77` → `GAT_UNEXPECTED_NA (1)`、`string[]` 与 `string` 命令、超时 `killpg` 清理进程组、混合聚合与 `--only` 未知门禁返 `2`。
