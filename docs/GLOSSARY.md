@@ -30,7 +30,7 @@
 | `blueprint` | `string` | 是 | 非空 kebab-case（M1 已支持 `"slgh"`、`"contract-core"`；未知值报 `PROTO_BLUEPRINT_UNKNOWN`） |
 | `languages` | `string[]` | 是 | 非空数组，元素须在内置语言集合内（内置：`ts`, `js`, `py`, `php`, `rs`, `cs`, `gd`, `go`） |
 | `unitRoots` | `string[]` | 是 | 非空安全 POSIX 子集数组（仅允许 `"."` 与 `<clean_rel_dir>/*`）；`single` 固定为 `["."]`；严禁绝对路径、`..` 与其他通配符 |
-| `protectedPaths` | `string[]` | 是 | A 档受保护仓库相对路径列表，默认仅放 `["CONSTRAINTS.md"]`（`.harness/manifest.json` 走字段级权限判定） |
+| `protectedPaths` | `string[]` | 是 | A 档受保护路径模式列表，默认仅放 `["CONSTRAINTS.md"]`；支持精确相对路径、尾 `/` 目录前缀（如 `".github/workflows/"`）与末段 `*` 通配（如 `"scripts/check-*.mjs"`，禁 `**`/`?`/裸 `*`）；`.harness/manifest.json` 走字段级权限判定 |
 | `units[]` | `object[]` | 是 | 每个元素含 `path`（唯一相对目录；`single` 仅允许唯一 `"."`；`workspace` 须匹配 `unitRoots`）、`capabilities`（非空字符串数组）、`ruleKey`（唯一非空字符串） |
 | `gates.<name>` | `object` | 否 | 含 `status`（`"deferred"` \| `"enabled"`）、可选 `stage`（`"module"` \| `"milestone"` \| `"final"`，缺省 `"module"`；**`floor` 禁止将任意既有门禁向后放宽阶段**）、可选 `enableAtModule`（string）、可选 `command`（非空 `string` 或非空 `string[]`，推荐 `string[]`；**`status=="enabled"` 时必填，缺失报 `PROTO_MANIFEST_INVALID` 退出码 `2`**） |
 | `exemptions[]` | `object[]` | 否 | 含 `id`（唯一）、`rule`（非空字符串；M1 支持 `"max-lines"`，未知规则在 `structure` 中报 `STR_EXEMPTION_RULE_UNKNOWN` Fail-Closed）、`path`（相对路径）、`expires`（合法公历 `YYYY-MM-DD`）、`targetMax`（`rule=="max-lines"` 时必填正整数）、`reason`（非空） |
@@ -104,7 +104,7 @@ M1 顶层 JSON `status` 收敛为 **4 态**：`PASS` · `FAIL` · `SKIPPED` · `
 ### 4.1 工作流子命令扩展（M3a / 产品化分发）
 
 - `init`：最小 Schema v1 脚手架初始化（自检 `parse_manifest`，遇已有文件拒绝覆盖，支持 `--profile lite|standard|strict` 分档、`--dry-run` 预览与 `--with-docs` 补缺，输出 `plannedFiles`；`strict` 生成与 `spec-guard` 严格兼容的 5 列 `spec/CAPABILITY-MAP.md`）；
-- `check`：按 `PROTOCOL_ERROR (2) > FAIL (1) > PASS (0)` 优先级聚合 `doctor` → `structure` → `floor` → `gate`（输出 `steps`，`--skip-gates` 记录 `unverified`；可选 `--stage module|milestone|final` 累积过滤门禁并在 `milestone`/`final` 启用只读 `test-plan` 步骤，与 `--only` 互斥；本地可选 `--verify-evidence` 校验被忽略的 `.harness/evidence/` 媒体文件存在且非空）；
+- `check`：按 `PROTOCOL_ERROR (2) > FAIL (1) > PASS (0)` 优先级聚合 `doctor` → `structure` → `floor` → `gate`（输出 `steps`，`--skip-gates` 记录 `unverified`；可选 `--stage module|milestone|final` 累积过滤门禁并在 `milestone`/`final` 启用只读 `test-plan` 步骤，与 `--only` 互斥；本地可选 `--verify-evidence` 校验被忽略的 `.harness/evidence/` 媒体文件存在且非空；失败/超时门禁会在 `gates[]` 中附带经 F06 脱敏截断的 `outputTail`，上限 `2048` 字符）；
 - `gate`：支持可选 `--stage module|milestone|final`（与 `--only` 互斥），被跳过的更高阶段门禁诚实记入 `unverified[]`；
 - `evolve`：严格只读提案（绝不自动改盘），输出 `proposals`（`required` 阻断对应 `FAIL (1)`，`advisory` 临期/预算压力预警保持 `PASS (0)`）；
 - `ext`：跨仓第 3 层扩展调度（`list` / `path` / `run`），仅消费通用声明式 `extension.json`，独立进程组执行并原样透传子进程 stdout/stderr 与退出码（`0`/`1`/`2`/`77`）。

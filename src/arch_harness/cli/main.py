@@ -20,7 +20,7 @@ from arch_harness.adapters.git_diff import check_git_available, collect_git_diff
 from arch_harness.adapters.runner import run_gate_command
 from arch_harness.core.check_policy import StepOutcome, aggregate_check
 from arch_harness.core.evolve_rules import evaluate_evolve
-from arch_harness.core.floor_rules import evaluate_floor
+from arch_harness.core.floor_rules import evaluate_floor, redact_text_secrets
 from arch_harness.core.gate_policy import GateRunInput, evaluate_gates, select_gates_for_stage
 from arch_harness.core.init_rules import (
     DEFAULT_WORKSPACE_UNIT_ROOTS,
@@ -226,6 +226,22 @@ def _split_csv_flags(values: Sequence[str] | None) -> tuple[str, ...]:
     return tuple(items)
 
 
+GATE_OUTPUT_TAIL_MAX_CHARS = 2048
+
+
+def _build_gate_output_tail(stdout: str, stderr: str, max_chars: int = GATE_OUTPUT_TAIL_MAX_CHARS) -> str | None:
+    parts = [p.strip() for p in (stdout, stderr) if p and p.strip()]
+    if not parts:
+        return None
+    # Redact before truncating so secrets spanning the truncation boundary cannot leak their suffix.
+    redacted = redact_text_secrets("\n".join(parts))
+    if len(redacted) <= max_chars:
+        return redacted
+    if max_chars <= 3:
+        return redacted[-max_chars:]
+    return "..." + redacted[-(max_chars - 3) :]
+
+
 def _validate_stage_arg(tool: str, stage: str | None, *, only: str | None) -> Report | None:
     if stage is None:
         return None
@@ -277,11 +293,13 @@ def _execute_gates(
             )
             continue
         assert gate.command is not None
-        exit_code, timed_out, duration_ms, _, _ = run_gate_command(
+        exit_code, timed_out, duration_ms, stdout, stderr = run_gate_command(
             gate.command,
             cwd=repo_root,
             timeout_sec=float(timeout),
         )
+        is_failure = timed_out or (exit_code != 0 and not (exit_code == 77 and gate.status == "deferred"))
+        output_tail = _build_gate_output_tail(stdout, stderr) if is_failure else None
         run_inputs.append(
             GateRunInput(
                 name=gate.name,
@@ -290,6 +308,7 @@ def _execute_gates(
                 exit_code=exit_code,
                 timed_out=timed_out,
                 duration_ms=duration_ms,
+                output_tail=output_tail,
             )
         )
     status, exit_code, skipped, gate_records, findings = evaluate_gates(run_inputs)

@@ -5,7 +5,13 @@ from __future__ import annotations
 import copy
 import unittest
 
-from arch_harness.core.floor_rules import AddedLine, DiffData, evaluate_floor, evaluate_manifest_change
+from arch_harness.core.floor_rules import (
+    AddedLine,
+    DiffData,
+    evaluate_floor,
+    evaluate_manifest_change,
+    redact_text_secrets,
+)
 from arch_harness.core.manifest import MANIFEST_REL_PATH, parse_manifest
 
 
@@ -261,6 +267,49 @@ class FloorRulesTests(unittest.TestCase):
         )
         findings = evaluate_floor(manifest, diff)
         self.assertEqual([(f.code, f.file) for f in findings], [("FLR_EMPTY_BLOCK_SUSPECT", "handler.py")])
+
+
+    def test_protected_dir_prefix_and_glob_block_new_and_modified_files(self) -> None:
+        raw = _base_manifest_dict()
+        raw["protectedPaths"] = ["CONSTRAINTS.md", ".github/workflows/", "scripts/check-*.mjs"]
+        manifest, errors = parse_manifest(raw)
+        self.assertEqual(errors, [])
+        assert manifest is not None
+
+        diff = DiffData(
+            touched_paths=(
+                ".github/workflows/new.yml",
+                "scripts/check-evil.mjs",
+                "scripts/sub/check-ok.mjs",
+                "scripts/helper.mjs",
+            ),
+            added_lines=(),
+            created_paths=(".github/workflows/new.yml", "scripts/check-evil.mjs"),
+        )
+        findings = evaluate_floor(manifest, diff)
+        blocked = [f.file for f in findings if f.code == "FLR_PROTECTED_PATH_TOUCHED"]
+        self.assertEqual(blocked, [".github/workflows/new.yml", "scripts/check-evil.mjs"])
+
+    def test_redact_text_secrets_masks_tokens_and_preserves_placeholders(self) -> None:
+        fake_gh = "ghp_" + "AbCdEfGhIjKlMnOpQrStUvWxYz1234"
+        fake_sk = "sk-" + "1234567890abcdefghijklmnop"
+        pem_hdr = "-----BEGIN " + "RSA PRIVATE KEY-----"
+        pem_body = "MIIEpAIBAAKCAQEA" + "testbodyline123456"
+        pem_end = "-----END " + "RSA PRIVATE KEY-----"
+        text = (
+            f"token={fake_gh}\n"
+            f"openai={fake_sk}\n"
+            'api_key = "your_placeholder_example_key"\n'
+            f"{pem_hdr}\n{pem_body}\n{pem_end}\n"
+            f"{pem_hdr}\n{pem_body}_unterminated\n"
+        )
+        redacted = redact_text_secrets(text)
+        self.assertNotIn(fake_gh, redacted)
+        self.assertNotIn(fake_sk, redacted)
+        self.assertNotIn(pem_body, redacted)
+        self.assertIn("[REDACTED PRIVATE KEY]", redacted)
+        self.assertIn("***", redacted)
+        self.assertIn("your_placeholder_example_key", redacted)
 
 
 if __name__ == "__main__":

@@ -137,5 +137,38 @@ class GateTests(unittest.TestCase):
             self.assertFalse(alive, f"Grandchild PID {child_pid} survived timeout killpg")
 
 
+    def test_output_tail_included_only_on_failure_and_redacted_in_cli(self) -> None:
+        _, _, _, records, _ = evaluate_gates(
+            [
+                GateRunInput("ok", "enabled", True, 0, False, output_tail="should omit"),
+                GateRunInput("skip", "deferred", True, 77, False, output_tail="should omit"),
+                GateRunInput("bad", "enabled", True, 1, False, output_tail="AssertionError: fail"),
+                GateRunInput("slow", "enabled", True, None, True, output_tail="timeout tail"),
+            ]
+        )
+        by_name = {r["name"]: r for r in records}
+        self.assertNotIn("outputTail", by_name["ok"])
+        self.assertNotIn("outputTail", by_name["skip"])
+        self.assertEqual(by_name["bad"]["outputTail"], "AssertionError: fail")
+        self.assertEqual(by_name["slow"]["outputTail"], "timeout tail")
+
+        from arch_harness.cli.main import _build_gate_output_tail
+
+        fake_tok = "ghp_" + "AbCdEfGhIjKlMnOpQrStUvWxYz1234"
+        boundary_secret = "ghp_" + "BoundaryTailLeakCheck1234567890"
+        # Place secret with word boundaries so it spans across the 2048-char truncation boundary.
+        tail = _build_gate_output_tail(
+            ("p" * 20) + " " + boundary_secret + " " + ("x" * 2025),
+            f"err={fake_tok}",
+            max_chars=2048,
+        )
+        assert tail is not None
+        self.assertTrue(tail.startswith("..."))
+        self.assertLessEqual(len(tail), 2048)
+        self.assertNotIn(fake_tok, tail)
+        self.assertNotIn("BoundaryTailLeakCheck1234567890", tail)
+        self.assertIn("***", tail)
+
+
 if __name__ == "__main__":
     unittest.main()
