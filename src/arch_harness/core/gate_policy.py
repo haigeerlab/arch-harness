@@ -3,15 +3,33 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Mapping
 
-from arch_harness.core.manifest import MANIFEST_REL_PATH
+from arch_harness.core.manifest import GATE_STAGE_ORDER, MANIFEST_REL_PATH, GateSpec
 from arch_harness.core.report import Finding, make_finding
 
 EXIT_PASS = 0
 EXIT_FAIL = 1
 EXIT_PROTOCOL_ERROR = 2
 EXIT_NA = 77
+
+
+def select_gates_for_stage(
+    gates: Mapping[str, GateSpec],
+    stage: str | None,
+) -> tuple[list[GateSpec], list[str]]:
+    """Select cumulative gates up to `stage`, returning (selected, skipped_unverified_notes)."""
+    if stage is None:
+        return list(gates.values()), []
+    target_rank = GATE_STAGE_ORDER[stage]
+    selected: list[GateSpec] = []
+    skipped_notes: list[str] = []
+    for gate in gates.values():
+        if GATE_STAGE_ORDER[gate.stage] <= target_rank:
+            selected.append(gate)
+        else:
+            skipped_notes.append(f"gate '{gate.name}' (stage={gate.stage}) skipped at --stage {stage}")
+    return selected, skipped_notes
 
 
 @dataclass(frozen=True)

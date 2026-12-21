@@ -499,7 +499,11 @@ class InitTests(unittest.TestCase):
             self.assertEqual(strict_manifest["gates"]["security"], {"status": "deferred"})
             self.assertTrue((strict_repo / "AGENTS.md").is_file())
             self.assertTrue((strict_repo / "CONSTRAINTS.md").is_file())
-            self.assertTrue((strict_repo / "spec" / "CAPABILITY-MAP.md").is_file())
+            strict_map = (strict_repo / "spec" / "CAPABILITY-MAP.md").read_text(encoding="utf-8")
+            self.assertIn("## Goal", strict_map)
+            self.assertIn("| Module id | Responsibility | Depends on | Milestone | Status |", strict_map)
+            self.assertIn("| core-slice | Core vertical slice | — | M1 | PENDING |", strict_map)
+            self.assertIn("Build order: core-slice", strict_map)
 
             strict_existing = Path(tmp) / "strict-existing"
             (strict_existing / "spec").mkdir(parents=True)

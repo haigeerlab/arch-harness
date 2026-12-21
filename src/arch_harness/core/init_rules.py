@@ -202,9 +202,15 @@ def _default_capability_map_md(repo_name: str) -> str:
         [
             f"# CAPABILITY-MAP — `{repo_name}`",
             "",
-            "| Module ID | Goal | Status |",
-            "| --- | --- | --- |",
-            "| M1 | Core slice | PENDING |",
+            "## Goal",
+            "",
+            f"Core capabilities and delivery milestones for `{repo_name}`.",
+            "",
+            "| Module id | Responsibility | Depends on | Milestone | Status |",
+            "| --- | --- | --- | --- | --- |",
+            "| core-slice | Core vertical slice | — | M1 | PENDING |",
+            "",
+            "Build order: core-slice",
             "",
         ]
     )

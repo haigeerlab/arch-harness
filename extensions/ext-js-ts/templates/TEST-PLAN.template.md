@@ -1,5 +1,6 @@
 # 测试方案与交付验收索引模板（`TEST-PLAN`）
 
+> 通用语言无关骨架（`FN-*`/`SC-*`/`IX-*`/分层门禁与 `.gitignore` 证据纪律）已提升至 [L1 通用模板](../../../src/arch_harness/templates/TEST-PLAN.template.md)；本文件保留前端 UI、视口、明暗主题与上线安全补充细则。
 > 配套 [COMPATIBILITY-AND-TARGET.template.md](./COMPATIBILITY-AND-TARGET.template.md)、[DESIGN-SYSTEM.template.md](./DESIGN-SYSTEM.template.md)、[FRONTEND-UI-BASELINE.md](./FRONTEND-UI-BASELINE.md) 与 [RELEASE-SECURITY-BASELINE.md](./RELEASE-SECURITY-BASELINE.md)。
 > 每条规则、场景与交互须指定**单一主归属测试层级**与真实测试引用路径（或 `N/A` 理由），禁止无证据口头勾选 `PASS`。
 

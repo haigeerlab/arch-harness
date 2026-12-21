@@ -27,6 +27,9 @@ packages = [
 "arch_harness._bundled_extensions" = "extensions"
 
 [tool.setuptools.package-data]
+"arch_harness" = [
+    "templates/*",
+]
 "arch_harness._bundled_extensions" = [
     "EXTENSION-PORT.md",
     "ext-js-ts/extension.json",
