@@ -2,6 +2,24 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.3.0] - 2026-12-21
+
+完成需求与 UI 质量闭环升级及多包 Workspace 泛化验证，并将视觉审查发现的避坑条款回流至模板：
+
+### 新增
+
+- **需求与 UI 质量闭环模板及零依赖防漂移工具**（#14）：
+  - 新增 `COMPATIBILITY-AND-TARGET.template.md`（四大软件形态强制默认兼容基线与三档 `Viewport Profile`：`desktop-only` / `mobile-first` / `responsive-dual`）；
+  - 新增 `DESIGN-SYSTEM.template.md`（6 组结构化 Token Scale 与 4 件开发期 UI 沉淀资产）；
+  - 升级 `TEST-PLAN.template.md`（补充 `In-Scope`/`Out-of-Scope`、`FN-*` 等价类边界向量、`SC-*` Given-When-Then 场景、`IX-*` 组合矩阵与 `Spec-to-Test` 1:1 追溯）与 `FRONTEND-UI-BASELINE.md`（对齐配套链接与 `U0-4` `Viewport Profile` / `min-width: 0; overflow-wrap: anywhere`）；
+  - 新增 `ext-js-ts/bin/check-ui-consistency.mjs` 与零 I/O 纯判定核 `lib/ui_rules.mjs`（支持 `single` 与 `workspace` 双形态，检查裸色值漂移、样式表膨胀、`prefers-reduced-motion` 与禁用 UI 库直导，支持 `--strict-tokens` 与 `git diff -z --diff-filter=AMRDT`）。
+
+### 优化
+
+- **多包 Workspace 与三视口视觉实证避坑回流**：
+  - `DESIGN-SYSTEM.template.md` 明确 `ghost` 低权重/折叠按钮在明暗双主题下的前景对比度要求（`>= 4.5:1`），以及 `table-layout: fixed` 数据表/双栏对比表必须显式声明 `<colgroup>` 列宽以防首行 `colspan` 撑爆窄列裁切代码；
+  - `TEST-PLAN.template.md` 补充截图验收稳定纪律（启用 `reducedMotion: "reduce"` 或等待完整过渡时长 `>= 250ms`），以及移动端视口须补拍滚动至主内容/数据区截图。
+
 ## [0.2.0] - 2026-12-21
 
 完成跨语言 L1 主板扩展、随包第 3 层生态扩展分发与 12 站跨 4 语言栈（JS/TS、Python、Go、Rust）实证沉淀：

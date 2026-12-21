@@ -17,6 +17,7 @@
 | 禁用态（控件 / 文案） | `--bg-subtle` / `--text-disabled` | `--bg-subtle` / `--text-disabled` | 清晰可辨且不可交互 |
 | 主动作（`primary`） | `--accent` / `--accent-contrast` | `--accent` / `--accent-contrast` | `>= 4.5:1` |
 | 危险动作（`danger-outline`） | `--bg-surface` / `--danger` | `--bg-surface` / `--danger` | 仅描边与文本，禁与主按钮撞实心色 |
+| 低权重 / 折叠动作（`ghost`） | `--bg-surface` 或透明 / `--text-primary`（或高对比次级色） | `--bg-surface`（或悬停态底色） / `--text-primary`（或高对比次级色） | `>= 4.5:1`，暗色下禁深灰底配低对比度灰字 |
 
 ### 1.2 Spacing, Radius & Page Metrics Scale（4px 阶梯 + 页面语义度量）
 
@@ -33,6 +34,7 @@
 
 - 明确标题（`h1`–`h3`）、正文（`14px`）、辅助标签（`12px`）、等宽数据区（`JetBrains Mono` / 系统等宽栈）字阶，禁止跳级使用标题标签；
 - 所有指标卡片、键值列表、多栏弹性容器强制声明 `min-width: 0; overflow-wrap: anywhere`，防止长字符串突破卡片右缘。
+- 使用 `table-layout: fixed` 的数据表或双栏对比表**必须显式声明 `<colgroup>` 列宽**（如行号/符号列固定像素、代码列占剩余宽度），防止首行 `colspan` 将窄列等分撑爆导致短代码在宽屏下被硬裁切。
 
 ### 1.4 Action Weight & Control Sizing
 
