@@ -52,8 +52,8 @@ arch-harness evolve --json
 ## 文档与扩展生态
 
 - **快速上手**：[10 分钟接入指南（QUICKSTART）](./docs/QUICKSTART.md) · [贡献指南（CONTRIBUTING）](./CONTRIBUTING.md) · [变更日志（CHANGELOG）](./CHANGELOG.md)
-- **设计基准**：[PRD v1.1](./docs/PRD.md) · [GLOSSARY v1.0](./docs/GLOSSARY.md) · [ARCHITECTURE v1.0](./docs/ARCHITECTURE.md)
-- **治理契约**：[AI 地图](./AGENTS.md) · [自治红线](./CONSTRAINTS.md)
+- **设计基准**：[PRD.md](./docs/PRD.md) · [GLOSSARY.md](./docs/GLOSSARY.md) · [ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [FLOWS-AND-STATES.md](./docs/FLOWS-AND-STATES.md) · [ADR 索引](./docs/decisions/README.md)
+- **治理契约**：[AI 地图](./AGENTS.md) · [自治红线](./CONSTRAINTS.md) · [安全说明](./SECURITY.md)
 - **扩展生态**：[扩展槽位规范](./extensions/EXTENSION-PORT.md) · [扩展编写指南](./docs/EXTENSION-GUIDE.md) · [`ext-js-ts`](./extensions/ext-js-ts/README.md) · [`ext-python`](./extensions/ext-python/README.md) · [`ext-go`](./extensions/ext-go/README.md)
 
 ## 快速验证（自举）

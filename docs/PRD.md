@@ -1,8 +1,10 @@
-# `arch-harness` 产品需求文档（PRD v1.1 定稿）
+# `arch-harness` 产品需求文档（PRD v1.2 — 对齐 v0.4.0 现行基线）
 
 > **定位**：AI 时代的通用软件工程护栏主板（`Universal Software Engineering Harness`）——管协议、传感器与脚手架正反自生长，**不替代各语言原生编译器、构建器或测试框架**。内核运行时锁定 **`Python >= 3.10` 标准库（零三方运行依赖）**。
 >
-> **交叉索引**：[GLOSSARY v1.0](./GLOSSARY.md) · [ARCHITECTURE v1.0](./ARCHITECTURE.md)
+> **状态**：已发布 **`v0.4.0`**，处于功能冻结期（转入业务仓实战，仅收缺陷与安全/兼容性修复）。
+>
+> **交叉索引**：[GLOSSARY.md](./GLOSSARY.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [FLOWS-AND-STATES.md](./FLOWS-AND-STATES.md) · [decisions/README.md](./decisions/README.md) · [QUICKSTART.md](./QUICKSTART.md)
 
 ---
 
@@ -48,11 +50,11 @@ flowchart TB
     B4["蓝图 C · DAG + Checkpoint<br/>（数据 / AI 管线，未来）"]
   end
 
-  subgraph L3["第 3 层 · 生态工具链扩展（按需插拔，不造空壳）"]
-    E1["ext-js-ts（M2 首实装）<br/>single / workspace + 单元级能力混搭"]
-    E2["ext-php-laravel（槽位）"]
-    E3["ext-rust-tauri（槽位）"]
-    E4["ext-godot（槽位）"]
+  subgraph L3["第 3 层 · 生态工具链扩展（按需插拔，随包分发）"]
+    E1["ext-js-ts（已实装）<br/>single / workspace + 单元级能力混搭 + UI/安全工具"]
+    E2["ext-python（已实装，薄型）<br/>纯标准库 AST 纯度 + 原生工具链桥接"]
+    E3["ext-go（已实装，薄型）<br/>go.mod 推导 + 原生工具链桥接"]
+    E4["ext-php-laravel / ext-rust-tauri / ext-godot（预留槽位）"]
   end
 
   L1 --> L2
@@ -61,10 +63,11 @@ flowchart TB
 
 - **单元级混搭原则**：能力标签（环境 × 框架）**挂在每个单元 `units[]` 上，而非死锁在仓库级**。同一个多包仓内可自由混搭 `pure-ts`、`node-cli`、`react-ui`、`react-spa`、`vue-spa`、`ssr-app`、`host-embedded` 等形态。
 - **传感器核职责边界（诚实分层 + 自愈式报错）**：
-  1. `floor`：M1 通用核仅做文本/Diff **可高置信判定**的硬底线（多语言压制注释表、硬编码密钥脱敏、`protectedPaths` A 档拦截、`.harness/manifest.json` 字段级 A/B 档判定、`TODO`/空块启发式告警）；语法级删断言与精准空块交由第 3 层语言扩展承担；
-  2. `structure`：正向查新单元未登记（`workspace` 形态按安全 `unitRoots` 子集扫描；`single` 固定为 `.` 跳过子目录发现）与文档预算/断链，反向查死豁免（到期 / 目标缺失 / 已达标）与幽灵单元（M1 仅检 `manifest.json` 内的 `units[].path`；语言原生白名单交第 3 层扩展）；
-  3. `gate`：按 `manifest.json` 调度分期检查，支持 `string[]`（推荐）与 `string`（经 `/bin/sh -c`）命令，强制超时（默认 120s）、`cwd` 锚定仓根、超时清理进程组（`killpg`）；
-  4. **土豆姐倒金字塔自愈契约**：所有传感器共享前置协议预检并支持 `--json`，顶层状态收敛为 4 态（`PASS` / `FAIL` / `SKIPPED` / `PROTOCOL_ERROR`），每条诊断强制附带结构化 `fixHint` 与唯一 `action`（`AUTO_FIXABLE` / `PLAN_UPDATE` / `STOP_AND_ASK_HUMAN`）。
+  1. `floor`：通用核仅做文本/Diff **可高置信判定**的硬底线（7 语言压制注释表含 Go `//nolint`、硬编码密钥脱敏、`protectedPaths` 目录前缀与单段通配 A 档拦截、`.harness/manifest.json` 字段级 A/B 档与门禁 `stage` 防放宽判定、`TODO`/空块启发式告警）；语法级删断言与精准空块交由第 3 层语言扩展承担；
+  2. `structure`：正向查新单元未登记（`workspace` 形态按安全 `unitRoots` 子集扫描；`single` 固定为 `.` 跳过子目录发现）与文档预算/断链，反向查死豁免（到期 / 目标缺失 / 已达标）与幽灵单元（仅检 `manifest.json` 内的 `units[].path`；语言原生白名单交第 3 层扩展），并兼容解析 `spec/CAPABILITY-MAP.md`（含 `init --profile strict` 生成的 5 列格式）触发门禁晋级提醒；
+  3. `gate`：按 `manifest.json` 调度分期检查（支持 `gates.<name>.stage`：`module` / `milestone` / `final`，以及 `--stage` 累积过滤与 `unverified[]` 诚实记账），支持 `string[]`（推荐）与 `string`（经 `/bin/sh -c`）命令，强制超时（默认 120s）、`cwd` 锚定仓根、超时清理进程组（`killpg`），失败输出先脱敏再截断至 `<= 2048` 字符写入 `outputTail`；
+  4. **`TEST-PLAN` 证据核销**：在 `check --stage milestone|final` 下只读校验 `docs/TEST-PLAN.md` 状态与引用；显式传入 `--verify-evidence` 时核验声明需媒体证据的 `PASS` 行对应的仓内文件存在、非空且无 symlink 逃逸；
+  5. **土豆姐倒金字塔自愈契约**：所有传感器与工作流子命令（`doctor`/`floor`/`structure`/`gate`/`init`/`check`/`evolve`/`ext`）共享前置预检并支持 `--json`，顶层状态收敛为 4 态（`PASS` / `FAIL` / `SKIPPED` / `PROTOCOL_ERROR`），每条诊断强制附带结构化 `fixHint` 与唯一 `action`（`AUTO_FIXABLE` / `PLAN_UPDATE` / `STOP_AND_ASK_HUMAN`）。
 
 ---
 
@@ -166,15 +169,18 @@ flowchart TB
 
 | 里程碑 | 核心交付 | 可机器验证的退出标准 |
 |---|---|---|
-| **M1 · 立主板内核** | 协议 v1 Schema + 4 个零依赖子命令（`doctor`/`floor`/`structure`/`gate`）+ 与现有插件 3 契约说明 + 文档模板 | 正反双链路单测（含新单元拦截、死豁免、目标缺失、幽灵单元、`exit 77` 防漏、异常 manifest、diff 边界）+ **至少 1 个纯 PHP 非 JS/TS 语言夹具** 100% 绿 + 异厂商只读红队 `0 blocking` |
-| **M2 · 首插 `ext-js-ts`** | 覆盖 `single` 与 `workspace` 两种壳 + 单元级能力混搭 ESLint/检查模板 + 覆盖率棘轮 + 最小双样例 | 单包与多包样例全绿；对 1 个真实大型前端仓做只读回放校验零误报 + **人工注入违规样本 100% 检出** |
-| **M3 · 工具化与跨生态** | 轻量 CLI/插件入口（`init`/`check`/`doctor`/`evolve`）；按真实项目长出 `ext-php-laravel`/`ext-rust-tauri`/`ext-godot`；按需向 `autopilot`/`spec-guard` 提极薄联动补丁 | 至少 1 个非 JS/TS 仓零改主板直接接入并通过全套传感器 |
-| **M4 · 开源与体系输出** | 100% 脱敏公开文档、扩展编写指南与实战连载 | 满足 `Python >= 3.10` 且通过 `doctor` 预检的新仓，10 分钟内完成 M1 接入 |
+| **M1 · 立主板内核** | 协议 v1 Schema + 4 个零依赖子命令（`doctor`/`floor`/`structure`/`gate`）+ 与现有插件 3 契约说明 + 文档模板 | **已完成**（`v0.1.0`）：正反双链路单测 + 纯 PHP 夹具全绿 + 异厂商只读红队 `0 blocking` |
+| **M2 · 首插 `ext-js-ts`** | 覆盖 `single` 与 `workspace` 双壳 + 单元级能力混搭 ESLint/检查模板 + 覆盖率棘轮 + UI 一致性与安全检查工具 | **已完成**（`v0.1.0`–`v0.3.1`）：单包/多包样例与真实多包前端回放校验通过 |
+| **M3 · 工具化与跨生态** | `init --profile lite\|standard\|strict`、`check --stage/--verify-evidence`、`evolve`、`ext list\|path\|run`；内置 Go 语言支持与薄型 `ext-python`/`ext-go`；5 列能力图互通 | **已完成**（`v0.2.0`–`v0.4.0`）：跨 4 语言栈（JS/TS、Python、Go、Rust）实证验证通过 |
+| **M4 · 开源与体系输出** | 100% 脱敏公开文档、10 分钟接入指南、扩展编写指南、`SECURITY.md`、ADR 与状态流转规范 | **已完成**（`v0.4.0` 文档标准化）：满足 `Python >= 3.10` 新仓 10 分钟内完成接入 |
 
 ---
 
 ## 八、已锁定决策（Locked Decisions）
 
+> 完整背景与备选方案权衡见 [docs/decisions/README.md](./decisions/README.md)。
+
 - **D1 · 仓名**：`haigeerlab/arch-harness`。
-- **D2 · 主板传感器核运行时**：**`Python >= 3.10` 标准库**（macOS/Linux 原生常见、零三方依赖，由共享预检校验版本不足直接返退出码 `2`）。
-- **D3 · 设计红队已闭环**：已通过方案红队与三文档联合红队审查，10 条收口修正已全部合入本仓文档与 M1 实现。
+- **D2 · 主板传感器核运行时**：**`Python >= 3.10` 纯标准库**（零三方运行依赖，版本不足直接返退出码 `2`；见 [ADR-001](./decisions/ADR-001-stdlib-only-and-pure-core.md)）。
+- **D3 · 与 `autopilot` 单轨边界**：仓内静态检查与分阶段门禁单轨归 `arch-harness`，与既有插件只读纯文本契约握手（见 [ADR-002](./decisions/ADR-002-single-track-boundary-with-autopilot.md)）。
+- **D4 · 声明式 L3 扩展槽位**：主板不内置原生语言 Linter，扩展通过 `extension.json` 与 `arch-harness ext` 跨仓分发（见 [ADR-003](./decisions/ADR-003-extension-port-and-thin-extensions.md)）。
