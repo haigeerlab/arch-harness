@@ -1,6 +1,6 @@
 # `arch-harness` 总技术实现方案（ARCHITECTURE v1.0）
 
-> **设计锚点**：严格遵循 [PRD v1.1](./PRD.md) 与 [GLOSSARY v1.0](./GLOSSARY.md)，以 **土豆姐（Lauren Tan `@poteto`）约束倒金字塔 × SLGH** 为第一性原理，构建零三方运行依赖（`Python >= 3.10` 标准库）的通用工程护栏主板。
+> **设计锚点**：严格遵循 [PRD.md](./PRD.md)、[GLOSSARY.md](./GLOSSARY.md)、[FLOWS-AND-STATES.md](./FLOWS-AND-STATES.md) 与 [decisions/README.md](./decisions/README.md)，以 **土豆姐（Lauren Tan `@poteto`）约束倒金字塔 × SLGH** 为第一性原理，构建零三方运行依赖（`Python >= 3.10` 标准库）的通用工程护栏主板。
 
 ---
 
@@ -25,29 +25,34 @@
 arch-harness/
 ├── .harness/
 │   └── manifest.json              # 自举：用自己守自己（repoShape: "single"）
-├── AGENTS.md                      # <= 60 行 AI 地图
+├── AGENTS.md                      # <= 100 行 AI 地图
 ├── CONSTRAINTS.md                 # <= 15 条仓库自治红线
-├── docs/                          # PRD.md / GLOSSARY.md / ARCHITECTURE.md
+├── SECURITY.md                    # 安全漏洞反馈与防护边界
+├── docs/                          # PRD / ARCHITECTURE / GLOSSARY / FLOWS-AND-STATES / decisions/ / QUICKSTART / EXTENSION-GUIDE
 ├── pyproject.toml                 # requires-python >= 3.10，零三方依赖
 ├── src/
 │   └── arch_harness/
-│       │   ├── core/                  # 【纯判定核】0 subprocess / 0 写盘 / 0 Path.resolve()
-│       │   │   ├── manifest.py        # Schema v1 强校验与纯词法相对路径校验
-│       │   │   ├── floor_rules.py     # diff 解析/字段级 manifest 权限/7 语言压制/密钥脱敏
-│       │   │   ├── structure_rules.py # 文档预算/断链/新单元/幽灵单元/死豁免/门禁晋级
-│       │   │   ├── gate_policy.py     # 0/1/2/77 退出码裁决与多门禁聚合纯函数
-│       │   │   ├── init_rules.py      # M3a init 参数校验、模板与自检纯函数
-│       │   │   ├── check_policy.py    # M3a check 多步聚合纯函数
-│       │   │   ├── evolve_rules.py    # M3a evolve 只读提案与预警纯函数
-│       │   │   └── report.py          # 4 态 JSON/文本渲染与唯一诊断码真值表
-│       │   ├── adapters/              # 【薄 I/O 适配壳】仅封装外部世界读写
-│       │   │   ├── git_diff.py        # 调用 git diff --unified=0 --find-renames 与基线选择
-│       │   │   ├── fs_scan.py         # Path.resolve()+is_relative_to 防 symlink 越界、扫描与有效行数
-│       │   │   ├── fs_write.py        # M3a 安全探测与独占写盘（拒 symlink 逃逸与覆盖）
-│       │   │   └── runner.py          # 安全子进程执行（argv/sh -c + timeout + killpg）
-│       │   └── cli/                   # 【薄命令行入口】共享前置预检 + 组装 core/adapters
-│       │       └── main.py            # 子命令：doctor / floor / structure / gate / init / check / evolve
-├── extensions/                    # 第 3 层扩展槽位规范（M2 实装 ext-js-ts/）
+│       ├── core/                  # 【纯判定核】0 subprocess / 0 写盘 / 0 Path.resolve()
+│       │   ├── manifest.py        # Schema v1 强校验与纯词法相对路径校验
+│       │   ├── floor_rules.py     # diff 解析/字段级 manifest 权限/stage 防放宽/7 语言压制/密钥脱敏
+│       │   ├── structure_rules.py # 文档预算/断链/新单元/幽灵单元/死豁免/5 列能力图门禁晋级
+│       │   ├── gate_policy.py     # 0/1/2/77 退出码裁决、--stage 过滤与多门禁聚合纯函数
+│       │   ├── init_rules.py      # init 参数校验、profile 模板（lite/standard/strict）与自检纯函数
+│       │   ├── check_policy.py    # check 多步聚合纯函数
+│       │   ├── evolve_rules.py    # evolve 只读提案与预警纯函数
+│       │   ├── ext_rules.py       # L3 extension.json 声明校验与工具入口解析纯函数
+│       │   ├── test_plan_rules.py # milestone/final 阶段 docs/TEST-PLAN.md 只读核销纯函数
+│       │   └── report.py          # 4 态 JSON/文本渲染与唯一诊断码真值表
+│       ├── adapters/              # 【薄 I/O 适配壳】仅封装外部世界读写
+│       │   ├── git_diff.py        # 调用 git diff --unified=0 --find-renames 与基线选择
+│       │   ├── fs_scan.py         # Path.resolve()+is_relative_to 防 symlink 越界、扫描与有效行数
+│       │   ├── fs_write.py        # init 安全探测与 dir_fd + O_NOFOLLOW 独占写盘
+│       │   ├── ext_registry.py    # 随包 L3 扩展发现与安全路径解析
+│       │   └── runner.py          # 安全子进程执行（argv/sh -c + timeout + killpg + 脱敏 outputTail）
+│       ├── templates/             # L1 通用随包模板（TEST-PLAN.template.md）
+│       └── cli/                   # 【薄命令行入口】共享前置预检 + 组装 core/adapters
+│           └── main.py            # 子命令：doctor / floor / structure / gate / init / check / evolve / ext
+├── extensions/                    # 第 3 层生态扩展（ext-js-ts / ext-python / ext-go）
 │   └── EXTENSION-PORT.md
 └── tests/                         # 正反双链路单测 + 异常 manifest + 纯 PHP 夹具
     ├── fixtures/
