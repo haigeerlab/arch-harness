@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 
 from arch_harness.core.check_policy import StepOutcome, aggregate_check
+from arch_harness.core.gate_policy import select_gates_for_stage
+from arch_harness.core.manifest import MANIFEST_REL_PATH, parse_manifest
 from arch_harness.core.report import make_finding
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +42,16 @@ def _git_init_and_commit(repo: Path) -> None:
 
 
 class CheckTests(unittest.TestCase):
+    def test_repo_full_check_delegates_lint_and_test_once(self) -> None:
+        config = (ROOT / ".github/autopilot.yml").read_text(encoding="utf-8")
+        full = [line.split(":", 1)[1].strip().strip('"') for line in config.splitlines() if line.startswith("  full:")]
+        self.assertEqual(full, ["PYTHONPATH=src python3 -m arch_harness check --json"])
+
+        manifest, errors = parse_manifest(json.loads((ROOT / MANIFEST_REL_PATH).read_text(encoding="utf-8")))
+        self.assertIsNotNone(manifest, errors)
+        selected, _ = select_gates_for_stage(manifest.gates, stage=None)
+        self.assertLessEqual({"lint", "test"}, {gate.name for gate in selected if gate.status == "enabled"})
+
     def test_aggregate_priority_protocol_over_fail_over_pass(self) -> None:
         pass_rep = aggregate_check(
             [
