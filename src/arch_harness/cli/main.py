@@ -36,7 +36,7 @@ from arch_harness.core.manifest import (
 )
 from arch_harness.core.report import Report, build_report, make_finding, render_json, render_text
 from arch_harness.core.structure_rules import evaluate_structure, parse_passed_modules
-from arch_harness.core.test_plan_rules import TEST_PLAN_REL_PATH, evaluate_test_plan
+from arch_harness.core.test_plan_rules import TEST_PLAN_REL_PATH, evaluate_test_plan_entries, parse_test_plan_entries
 
 SECURITY_NOTE = "Security: Do not run `arch-harness gate` directly on unreviewed external PRs."
 
@@ -591,20 +591,16 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
     if args.stage in ("milestone", "final"):
         plan_text, evidence_states = scan_test_plan(repo_root, verify_evidence=bool(args.verify_evidence))
-        if plan_text is None:
-            outcomes.append(
-                StepOutcome(
-                    step="test-plan",
-                    status="SKIPPED",
-                    exit_code=0,
-                    unverified=(f"{TEST_PLAN_REL_PATH} absent; functional/scenario plan check skipped",),
-                )
-            )
+        entries = parse_test_plan_entries(plan_text) if plan_text is not None else []
+        if not entries:
+            reason = "absent" if plan_text is None else "has 0 recognized entries"
+            note = f"{TEST_PLAN_REL_PATH} {reason}; functional/scenario plan check skipped"
+            outcomes.append(StepOutcome(step="test-plan", status="SKIPPED", exit_code=0, unverified=(note,)))
         else:
             cap_text = read_text_if_exists(repo_root, "spec/CAPABILITY-MAP.md")
             passed_mods = parse_passed_modules(cap_text) if cap_text is not None else frozenset()
-            tp_findings, tp_unverified = evaluate_test_plan(
-                plan_text,
+            tp_findings, tp_unverified = evaluate_test_plan_entries(
+                entries,
                 stage=args.stage,
                 passed_modules=passed_mods,
                 verify_evidence=bool(args.verify_evidence),

@@ -155,6 +155,37 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(gate_bad_stage.returncode, 2)
             self.assertEqual(json.loads(gate_bad_stage.stdout)["status"], "PROTOCOL_ERROR")
 
+    def test_check_skips_test_plan_without_recognized_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            shutil.copytree(FIXTURES / "php_sample", repo, dirs_exist_ok=True)
+            _git_init_and_commit(repo)
+            plan = repo / "docs" / "TEST-PLAN.md"
+            plan.parent.mkdir(exist_ok=True)
+            cases = (
+                ("milestone", None, "absent"),
+                ("milestone", "  \n", "0 recognized entries"),
+                ("final", "# Test plan\nRun integration tests.", "0 recognized entries"),
+                ("final", "| ID | Status |\n| --- | --- |\n| FEAT-01 | FAIL |", "0 recognized entries"),
+            )
+            for stage, content, reason in cases:
+                with self.subTest(stage=stage, content=content):
+                    if content is not None:
+                        plan.write_text(content, encoding="utf-8")
+                    args = ("check", "--repo", str(repo), "--stage", stage, "--verify-evidence")
+                    proc = _run_cli(*args, "--json")
+                    self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+                    report = json.loads(proc.stdout)
+                    self.assertEqual(report["status"], "PASS")
+                    step = next(item for item in report["steps"] if item["step"] == "test-plan")
+                    self.assertEqual((step["status"], step["exitCode"]), ("SKIPPED", 0))
+                    note = next(item for item in report["unverified"] if "TEST-PLAN.md" in item)
+                    self.assertIn(reason, note)
+                    plain = _run_cli(*args)
+                    self.assertEqual(plain.returncode, 0)
+                    self.assertIn("step test-plan: SKIPPED", plain.stdout)
+                    self.assertIn(f"[unverified] {note}", plain.stdout)
+
     def test_check_cli_stage_filtering_and_test_plan_integration(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
