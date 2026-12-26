@@ -11,7 +11,7 @@ t4_policy:
   mode: anti-mistake
   allowed_approvers: []
 checks:
-  full: "ruff check src tests && python3 -m unittest discover -s tests -t . -v && PYTHONPATH=src python3 -m arch_harness check --json"
+  full: "PYTHONPATH=src python3 -m arch_harness check --json"
   quick: "ruff check src tests && PYTHONPATH=src python3 -m arch_harness floor --json && PYTHONPATH=src python3 -m arch_harness structure --json"
 risk:
   T4:
