@@ -249,10 +249,27 @@ def evaluate_test_plan(
     verify_evidence: bool = False,
     evidence_states: Mapping[str, EvidenceFileState] | None = None,
 ) -> tuple[list[Finding], list[str]]:
-    """Evaluate parsed TEST-PLAN entries for `milestone` or `final` stage."""
+    """Evaluate TEST-PLAN text for `milestone` or `final` stage."""
+    return evaluate_test_plan_entries(
+        parse_test_plan_entries(text),
+        stage=stage,
+        passed_modules=passed_modules,
+        verify_evidence=verify_evidence,
+        evidence_states=evidence_states,
+    )
+
+
+def evaluate_test_plan_entries(
+    entries: list[TestPlanEntry],
+    *,
+    stage: str,
+    passed_modules: frozenset[str] = frozenset(),
+    verify_evidence: bool = False,
+    evidence_states: Mapping[str, EvidenceFileState] | None = None,
+) -> tuple[list[Finding], list[str]]:
+    """Apply the plan rules to already parsed entries."""
     findings: list[Finding] = []
     unverified: list[str] = []
-    entries = parse_test_plan_entries(text)
     deferred_pending = 0
     unverified_media = 0
 
