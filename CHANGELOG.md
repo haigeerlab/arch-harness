@@ -2,6 +2,12 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.4.2] - 2026-12-26
+
+### 修复
+
+- 当 `TEST-PLAN.md` 中没有可识别的验收条目时，`milestone` 和 `final` 检查将 `test-plan` 标记为 `SKIPPED`，并在 `unverified` 中说明原因，避免空计划被误判为通过（#27）。
+
 ## [0.4.1] - 2026-12-26
 
 补充测试计划模板规范并完成 `autopilot v2` 治理门禁接入与文档体系标准化：
