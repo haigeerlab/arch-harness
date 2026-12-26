@@ -2,6 +2,19 @@
 
 本文件记录 `haigeerlab/arch-harness` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.4.1] - 2026-12-26
+
+补充测试计划模板规范并完成 `autopilot v2` 治理门禁接入与文档体系标准化：
+
+### 优化
+
+- **`TEST-PLAN.template.md` 升级**（#21）：主板与 `ext-js-ts` 模板同步补充下游影响面实跑、审写分离与轻量 Feature Map 条款。
+
+### 工程与文档
+
+- **接入 `autopilot v2` 与 `t4-guard` 门禁**（#22）：配置自动合并策略与 T4 防误操作保护。
+- **核心文档标准化**（#23）：补齐 `FLOWS-AND-STATES.md`、ADR 与 `SECURITY.md` 并完成 L1 文档标准化。
+
 ## [0.4.0] - 2026-12-21
 
 完成分阶段门禁、L1 通用 `TEST-PLAN` 核销、`spec-guard` 5 列能力图互通，以及 `protectedPaths` 通配与门禁失败脱敏输出增强：
